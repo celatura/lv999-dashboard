@@ -17,7 +17,6 @@ import { CopyButton } from '../copy-button';
 import { AskUserPart } from './ask-user-part';
 import { MessageReasoning } from './message-reasoning';
 import { ToolAssetPart } from './tool-asset-part';
-import { ToolDesignPart } from './tool-design-part';
 import { ToolImagePart } from './tool-image-part';
 import { ToolVideoPart } from './tool-video-part';
 import { ToolKnowledgePart } from './tool-knowledge-part';
@@ -199,9 +198,6 @@ export const MessageItem = memo(function MessageItem({
             part.type === 'tool-createVideoFromImageAsset'
           ) {
             return <ToolVideoPart key={part.toolCallId} part={part} active={isActive} />;
-          }
-          if (part.type === 'tool-composeDesign') {
-            return <ToolDesignPart key={part.toolCallId} part={part} active={isActive} />;
           }
           if (part.type === 'tool-knowledgeSearch') {
             return <ToolKnowledgePart key={part.toolCallId} part={part} active={isActive} />;

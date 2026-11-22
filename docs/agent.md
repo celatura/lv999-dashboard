@@ -11,7 +11,7 @@ LV999 Dashboard 在后台骨架之上长出的核心业务模块：把「自然�
 
 - **入口**：`/dashboard/agent`（新建会话）与 `/dashboard/agent/[conversationId]`（会话页）；产出在 `/dashboard/assets`（我的资产）统一管理。
 - **编排**：AI SDK v7 `ToolLoopAgent`，每请求无状态构建，上下文经闭包注入工具。
-- **工具**：文本创作 / 图片 / 视频 / 整版设计 / 资产复用 / 知识库检索 / 技能加载 / 澄清提问共 12 个，完整契约见 §5。
+- **工具**：文本创作 / 图片 / 视频 / 资产复用 / 知识库检索 / 技能加载 / 澄清提问共 11 个，完整契约见 §5。
 - **流式**：`resumable-stream` 可恢复 SSE，刷新 / 切回自动重连；停止走专用端点（跨实例真取消）。
 - **持久化**：Drizzle ORM + PostgreSQL，三张表 `conversations` / `messages` / `assets`；图片 / 视频二进制存 OSS，库里只存 `storageKey`。
 - **计费**：对话 / 生图 / 生视频 / 知识库摄取均在上游调用前原子预留 Credits，按实际结果结算；管理员可经 `/dashboard/admin/users` 发放 / 设定可用额度（仅 `ADMIN_USER_IDS` 白名单）；详见 [docs/credits.md](./credits.md)。
@@ -228,7 +228,6 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 | `findAssets` | `query?` / `kind?` / `limit?` | 按标题关键词 + 类型检索用户资产库，返回候选元信息（不含正文/URL）——按【标题】找「作品」供复用/改写 |
 | `readAsset` | `assetId` | 读取资产内容：markdown/html 返回正文、image/video 返回生成 prompt（design 不支持），供“基于它再创作” |
 | `knowledgeSearch` | `query` / `topK?` | 在 RAG 知识库中按【语义】检索「资料」片段（问答/综述），返回 topK 片段 + 来源标题；见 [docs/knowledge-base.md](./knowledge-base.md) |
-| `composeDesign` | `title` / `imagePrompt` / `heading?` / `subheading?` / `layout`(top-image\|full-image-bar\|left-image) / `aspect?` | **一句话生成整版设计**：工具内限流（`image-generate`）→ `checkBalance` → 文生图（计费 image 档，比例按**版式主图区域**选最接近的一档）→ `createImageAsset`（主图仍沉淀为独立资产）→ `sharp` 读自然尺寸 → [`design/lib/layouts.ts`](../src/features/design/lib/layouts.ts) 按版式组装文档（坐标/字号/对齐全由代码计算）+ sanitize → `createDesignAsset(previewPng=null)`；返回 `{ assetId, title, kind:'design', sizeBytes, imageAssetId }`，对话内渲染「打开编辑」卡片。design 落库为纯 JSON 组装，**不额外计费**；无预览（预览由画布保存时客户端导出补上）。详见 [docs/design-editor.md](./design-editor.md) |
 | `loadSkill` | `name`（必须与目录名称一致） | **按需加载技能**：system 只常驻技能目录（名称 + 何时用），模型判断任务匹配后调用本工具拿到完整正文（tool result 进入历史）；`prepareStep` 在加载后按技能 `tools` 收窄后续步骤的 `activeTools`（本次回复内生效） |
 | `askUser` | `questions[{ question, choices[2..4] }]`（1-3 个问题） | 客户端工具（无 `execute`）：向用户弹选项卡澄清关键创作参数，本轮流在此停住；回答后经 tool output 自动续答。不受技能工具边界过滤（见 §4.11） |
 
@@ -236,7 +235,7 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 
 **工具契约（[`tool-contracts.ts`](../src/features/agent/api/tool-contracts.ts)）**：description / inputSchema / outputSchema 的唯一来源。`agentValidationTools` 直接复用全量契约，`agent.ts` 的工厂只从契约取 schema 并挂 `execute`，避免同一工具各写一遍导致漂移。`AgentChatMessage` 经 `InferUITools<typeof agentToolContracts>` 推导工具 part 的 input / output，渲染层不再手写 `ToolPart` 接口或双重断言——工具字段改名会直接成为编译错误。`outputSchema` 同时让 `validateUIMessages` 校验历史 tool output（结构漂移在请求入口 400，而非 UI 读到 `undefined`）；新增 / 修改工具输出时必须同步更新对应 outputSchema，并覆盖所有分支（如 `readAsset` 的四种返回）。
 
-工具校验用 `agentValidationTools`（即全量工具契约，**恒为全量 12 工具（10 业务 + loadSkill + askUser）、不随技能过滤**），配合 `validateUIMessages` 对历史消息做进入模型前的校验（畸形历史 → 400 而非 500）。`buildAgent.tools` 则按当前技能的工具边界过滤注册（见 §5.1）——两者必须分离：历史消息可能含任意技能的工具调用，若校验工具也过滤会导致历史校验 400。`askUser` 例外：它恒被注册（工具边界只约束业务工具）。
+工具校验用 `agentValidationTools`（即全量工具契约，**恒为全量 11 工具（9 业务 + loadSkill + askUser）、不随技能过滤**），配合 `validateUIMessages` 对历史消息做进入模型前的校验（畸形历史 → 400 而非 500）。`buildAgent.tools` 则按当前技能的工具边界过滤注册（见 §5.1）——两者必须分离：历史消息可能含任意技能的工具调用，若校验工具也过滤会导致历史校验 400。`askUser` 例外：它恒被注册（工具边界只约束业务工具）。
 
 ### 5.1 技能系统（按需加载的专家工作流包）
 
@@ -271,7 +270,7 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 - **图片 / 视频资产**：应用层预生成 `assetId` → 转存 OSS → 一次性 insert 全字段；`content` 列存生成 prompt（可溯源 / 可重试）。视频封面经 OSS 原生截帧（`videoSnapshotUrl`）动态生成，经 `/raw?snapshot=1` 同源代理下发（列表不渲染 `<video>`）。图片/设计的**缩略图**经 `/raw?thumb=1`（OSS 原生图片处理 `image/resize,w_320`，只等比缩放不裁切；处理不可用时回退原图）下发，避免 36~150px 格子拉 1~2MB 原图；仅 design 额外带 `&v=updatedAt` 破缓存（它的预览会被覆盖写，image 内容不可变），见 [docs/design-editor.md](./design-editor.md) 第 5 节。
 - **血缘**：I2I 产物与 I2V 产物通过 `sourceAssetId` 指向源图；预览弹窗展示「基于《源标题》修改」；源图删除后 `SET NULL`，派生资产仍可访问。
 - **收藏**（`favorite` boolean 列）：任意 kind 可收藏；列表支持「仅看收藏」筛选（`AssetFilters.favorite`）；切换走 `POST /api/agent/assets/[id]/favorite`。
-- **下载**（[`assets/[id]/download`](../src/app/api/agent/assets/[id]/download/route.ts)）：有 `storageKey` → 302 跳转带附件名的短期签名 URL（TTL 300s）；文本资产直接返回 `content`；**无预览的 design**（`composeDesign` 首轮产出）返回 501（`content` 是文档 JSON，不能当 PNG 下发），前端相应隐藏下载入口。
+- **下载**（[`assets/[id]/download`](../src/app/api/agent/assets/[id]/download/route.ts)）：有 `storageKey` → 302 跳转带附件名的短期签名 URL（TTL 300s）；文本资产直接返回 `content`；**无预览的 design**（预览导出失败或超预算）返回 501（`content` 是文档 JSON，不能当 PNG 下发），前端相应隐藏下载入口。
 - **删除**：删 DB 行的同时顺带删 OSS 对象（失败仅告警不阻塞）。
 - **批量删除**（[`assets/batch-delete`](../src/app/api/agent/assets/batch-delete/route.ts)）：单次最多 100 个 uuid，逐个走 `deleteAsset`（含所有权校验与 OSS 清理）；不存在的 id 静默跳过，返回实际删除计数；全部未命中时 404。
 - **直连图片编辑**（[`assets/[id]/edit`](../src/app/api/agent/assets/[id]/edit/route.ts)）：图片资产行操作「继续修改」与设计画布「AI 修改」直连 I2I（不经聊天），核心流程与聊天内 `editImageAsset` 工具复用（[`image-edit.ts`](../src/features/agent/api/image-edit.ts) 的 `editImageAssetCore`）；产出派生资产（`sourceAssetId` 记录血缘），返回新资产 id（I2I 是付费模型调用，限流见 §10）。
@@ -395,7 +394,7 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 
 ### Credits 计费（402 余额不足）
 
-所有付费 API 入口（对话 / 图片工具 / 整版设计主图 / 直连图片生成与编辑 / 视频工具 / 知识库摄取）在发起上游调用前原子预留可用 Credits；余额不足返回 **402 `insufficient_credits`**（工具入口抛中文错误由卡片展示）。对话在流 `onEnd` 按已完成步骤的 token usage 结算，图片/视频经 `chargeOnGenerationResult` 按结果结算，知识库摄取成功后按 embedding tokens 结算。结算最多扣除预留额度，超额由平台承担并记录；异常中断后的冻结需人工对账。完整规则、限制和部署步骤见 [docs/credits.md](./credits.md)。
+所有付费 API 入口（对话 / 图片工具 / 直连图片生成与编辑 / 视频工具 / 知识库摄取）在发起上游调用前原子预留可用 Credits；余额不足返回 **402 `insufficient_credits`**（工具入口抛中文错误由卡片展示）。对话在流 `onEnd` 按已完成步骤的 token usage 结算，图片/视频经 `chargeOnGenerationResult` 按结果结算，知识库摄取成功后按 embedding tokens 结算。结算最多扣除预留额度，超额由平台承担并记录；异常中断后的冻结需人工对账。完整规则、限制和部署步骤见 [docs/credits.md](./credits.md)。
 
 ---
 

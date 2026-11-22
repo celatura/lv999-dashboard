@@ -23,8 +23,7 @@ export const AGENT_TOOL_NAMES = [
   'createVideoFromImageAsset',
   'findAssets',
   'readAsset',
-  'knowledgeSearch',
-  'composeDesign'
+  'knowledgeSearch'
 ] as const;
 
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
@@ -42,8 +41,7 @@ export const AGENT_TOOL_LABELS: Record<AgentToolName, string> = {
   createVideoFromImageAsset: '图生视频',
   findAssets: '检索我的资产',
   readAsset: '读取资产正文',
-  knowledgeSearch: '知识库检索',
-  composeDesign: '整版设计（封面 / 海报）'
+  knowledgeSearch: '知识库检索'
 };
 
 export interface SkillExample {

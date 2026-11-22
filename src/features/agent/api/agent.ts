@@ -9,7 +9,7 @@ import {
   type AgentToolName,
   type SkillRegistryEntry
 } from '../constants/skills';
-import { ASPECT_KEYS, ASPECT_PRESETS, type AspectKey } from '../constants/image-models';
+import { ASPECT_PRESETS } from '../constants/image-models';
 import { IMAGE_RATE_LIMIT, IMAGE_RATE_WINDOW_SECONDS } from '../constants/limits';
 import { DEFAULT_I2V_MODEL } from '../constants/video-models';
 import { resolveModel } from './provider';
@@ -24,7 +24,6 @@ import { GenerationError } from './generation-error';
 import { checkRateLimit } from './rate-limit';
 import {
   createAsset,
-  createDesignAsset,
   createImageAsset,
   createVideoAsset,
   getAsset,
@@ -33,12 +32,6 @@ import {
 } from './service';
 import { agentToolContracts } from './tool-contracts';
 import { searchKnowledgeByText } from '@/features/knowledge/lib/search';
-import {
-  DEFAULT_LAYOUT_ASPECT,
-  composeDesignDocument,
-  imageRegionRatio
-} from '@/features/design/lib/layouts';
-import { readImageDimensions } from '../lib/upload-image';
 import { chargeOnGenerationResult } from '@/features/credits/lib/billing';
 import { priceImage, priceVideo } from '@/features/credits/lib/pricing';
 import { getSignedUrl } from '@/lib/oss';
@@ -53,7 +46,7 @@ export const MAX_CHAT_STEPS = 6;
 const AGENT_INSTRUCTIONS = `你是「Agent 创作工作台」的编排 Agent，帮助用户产出高质量的内容作品。
 
 工作方式：
-1. 先用 1-3 句话说明你的创作计划，然后开始执行。长文 / 报告 / 方案类（多章节或预计超过 2000 字）例外：先只输出 3-5 行结构大纲与篇幅预估并结束本轮，等用户确认后再成稿；用户明确要求直接写时跳过。需要澄清参数时与大纲放在同一轮（见第 13 条），不要连续两轮确认。图片类生成工具（createImageAsset / editImageAsset / composeDesign）返回失败后不要自动重试，如实告知用户，由用户决定是否再试。
+1. 先用 1-3 句话说明你的创作计划，然后开始执行。长文 / 报告 / 方案类（多章节或预计超过 2000 字）例外：先只输出 3-5 行结构大纲与篇幅预估并结束本轮，等用户确认后再成稿；用户明确要求直接写时跳过。需要澄清参数时与大纲放在同一轮（见第 12 条），不要连续两轮确认。图片类生成工具（createImageAsset / editImageAsset）返回失败后不要自动重试，如实告知用户，由用户决定是否再试。
 2. 当产出的内容构成完整作品（文案、文章、报告、网页等）时，必须调用 createAsset 工具把作品保存为资产：
    - Markdown 文章/文案 → kind 用 "markdown"
    - 完整 HTML 网页 → kind 用 "html"（必须是可直接打开运行的完整文档，样式与脚本内联，不依赖本地文件）
@@ -90,16 +83,7 @@ const AGENT_INSTRUCTIONS = `你是「Agent 创作工作台」的编排 Agent，�
     - I2V：基于已有图片资产生成动态版本，用 createVideoFromImageAsset（sourceAssetId 传图片 id）
     - 成本约束：一次对话不要生成多个视频；用户要求“再来一版”时先确认是否真的需要
     - 失败处理：超时 / 内容审核 / 网络错误 → 如实告知用户，不要重试超过 1 次
-12. 整版设计（composeDesign）：
-    - 何时用：用户要“一张封面 / 海报 / 头图”，且需要把标题文字与图片排成完整版面时
-    - 与 createImageAsset 的区别：只要一张图（文字画在图里或不需要文字）→ createImageAsset；
-      要“图 + 可编辑标题文字”的整版 → composeDesign（文字以画布文字对象排布，用户可继续改）
-    - imagePrompt 只描述画面，不要要求模型在图里写标题文字（标题由版式排上去，避免重字）
-    - layout 选择：上图下文用 "top-image"（封面常用）；图为主视觉、标题压在底部用 "full-image-bar"；
-      横版左图右文用 "left-image"（竖版会自动退化为上图下文）
-    - 一次对话不要多次调用；内含一次文生图（约 20-70 秒），调用前告知用户等待
-    - 产出无预览缩略图（用户打开画布保存后生成），告知用户点卡片去画布微调即可
-13. 澄清提问（askUser 工具，客户端会弹出选项卡收集回答）：
+12. 澄清提问（askUser 工具，客户端会弹出选项卡收集回答）：
     - 当关键创作参数缺失或有歧义、且显著影响产出结果时（图片比例/风格、封面标题文案、视频方向/时长等），
       调用 askUser 一次性提出 1-3 个澄清问题，每个问题给 2-4 个简短选项（用户也可自行输入）
     - 一次对话最多提问一轮；用户回答后直接执行，不要重复确认同一信息
@@ -579,119 +563,6 @@ function knowledgeSearchTool(params: { userId: string }) {
   });
 }
 
-/** "宽*高" 尺寸档 → 像素尺寸（sharp 读不到主图自然尺寸时的回退，供版式 contain 适配） */
-function parsePixelSize(size: string): { width: number; height: number } | null {
-  const [width, height] = size.split('*').map(Number);
-  return width > 0 && height > 0 ? { width, height } : null;
-}
-
-/**
- * 从文生图比例档中挑与目标宽高比最接近的一档。
- * 整版设计的主图比例按**版式的主图区域**选（而非画布比例），
- * 这样 contain 适配后几乎不留白（画布比例仍由 aspect 决定，两者可不同）。
- */
-function nearestAspect(targetRatio: number): AspectKey {
-  let best: AspectKey = '1:1';
-  let bestDiff = Number.POSITIVE_INFINITY;
-  for (const key of ASPECT_KEYS) {
-    const size = parsePixelSize(ASPECT_PRESETS[key]);
-    if (!size) continue;
-    const diff = Math.abs(size.width / size.height - targetRatio);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = key;
-    }
-  }
-  return best;
-}
-
-/**
- * 整版设计工具：文生图（计费 image 档）→ 版式组装（服务端纯函数，布局质量不交给模型）
- * → design 资产落库（previewPng=null：服务端渲染中文字体不可靠，预览由画布保存时客户端导出补上）。
- * 主图仍沉淀为独立 image 资产（可在「我的资产」复用）；design 落库为纯 JSON 组装、不调付费 API → 不额外计费。
- */
-function composeDesignTool(params: PaidToolContext) {
-  const contract = agentToolContracts.composeDesign;
-  return tool({
-    description: contract.description,
-    inputSchema: contract.inputSchema,
-    outputSchema: contract.outputSchema,
-    execute: async (
-      { title, imagePrompt, heading, subheading, layout, aspect },
-      { abortSignal }
-    ) => {
-      // 限流：主图生成是付费调用（与 createImageAsset 同 scope、同额度）
-      const allowed = await checkRateLimit(
-        'image-generate',
-        params.userId,
-        IMAGE_RATE_LIMIT,
-        IMAGE_RATE_WINDOW_SECONDS
-      );
-      if (!allowed) {
-        throw new GenerationError(
-          `图片生成过于频繁（每 ${IMAGE_RATE_WINDOW_SECONDS} 秒最多 ${IMAGE_RATE_LIMIT} 次），请稍后再试。`,
-          { billable: false }
-        );
-      }
-      const resolvedAspect = aspect ?? DEFAULT_LAYOUT_ASPECT;
-      // 主图按版式区域比例生成（贴合区域 → contain 后几乎无留白），画布仍用 aspect
-      const size = ASPECT_PRESETS[nearestAspect(imageRegionRatio(layout, resolvedAspect))];
-      // 主图生成与 createImageAsset 工具同源（同一计费包裹、billable 分类、abort 透传）
-      const generated = await chargeOnGenerationResult({
-        userId: params.userId,
-        kind: 'image',
-        parentReservationId: params.reservationId,
-        fallbackCharge: { cost: priceImage(false), meta: { edit: false, compose: true } },
-        run: async (markGenerated) => {
-          const { imageBuffer, mime } = await generateImage({
-            prompt: imagePrompt,
-            size,
-            signal: abortSignal
-          });
-          markGenerated({ cost: priceImage(false) });
-          // 版式需要主图真实比例做 contain 适配；sharp 读失败时回退请求的尺寸档
-          const natural = (await readImageDimensions(imageBuffer)) ?? parsePixelSize(size);
-          const asset = await createImageAsset({
-            userId: params.userId,
-            conversationId: params.conversationId,
-            title: `${title}·主图`,
-            prompt: imagePrompt,
-            imageBuffer,
-            mime
-          });
-          return { asset, natural };
-        },
-        buildCharge: (created) => ({
-          cost: priceImage(false),
-          meta: { assetId: created.asset.id, edit: false, compose: true }
-        })
-      });
-
-      // 组装与 sanitize 均为纯函数（内部已兜底回落），不因排版问题浪费已生成并扣费的主图
-      const composed = composeDesignDocument({
-        layout,
-        aspect: resolvedAspect,
-        image: { assetId: generated.asset.id, natural: generated.natural },
-        text: { heading: heading?.trim() || title, subheading }
-      });
-      const design = await createDesignAsset({
-        userId: params.userId,
-        title,
-        document: JSON.stringify(composed),
-        previewPng: null
-      });
-      // 返回结构与其他资产工具对齐；kind='design' 由对话内 design 卡片渲染为「打开编辑」
-      return {
-        assetId: design.id,
-        title,
-        kind: 'design' as const,
-        sizeBytes: design.sizeBytes,
-        imageAssetId: generated.asset.id
-      };
-    }
-  });
-}
-
 /**
  * 对话 usage 累加器（route 创建并传入 buildAgent）。
  * onStepEnd 把每步 usage 累加进去（对已完成的步触发，含 abort 前的步），
@@ -788,8 +659,7 @@ export function buildAgent(params: {
     createVideoFromImageAsset: () => createVideoFromImageAssetTool(params),
     findAssets: () => findAssetsTool(params),
     readAsset: () => readAssetTool(params),
-    knowledgeSearch: () => knowledgeSearchTool(params),
-    composeDesign: () => composeDesignTool(params)
+    knowledgeSearch: () => knowledgeSearchTool(params)
   };
   const allowedTools = (forcedSkill?.tools ?? AGENT_TOOL_NAMES).filter(
     (name) => name in toolFactories

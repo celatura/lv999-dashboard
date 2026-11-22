@@ -44,7 +44,7 @@ export function AssetPreviewDialog({ assetId, open, onOpenChange }: AssetPreview
   const notFound = error instanceof ApiError && error.status === 404;
   // 图片加载失败跟踪（按 URL 记录）：签名 URL 不校验对象存在性，行还在但 OSS 对象缺失时会 404
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  // 无预览的 design（AI 整版首轮，尚未在画布保存）：无 PNG 可看/可下，改为引导进画布
+  // 无预览的 design（预览导出失败或超预算）：无 PNG 可看/可下，改为引导进画布
   const previewlessDesign = data?.kind === 'design' && !data.previewUrl;
 
   return (
@@ -131,7 +131,7 @@ export function AssetPreviewDialog({ assetId, open, onOpenChange }: AssetPreview
                 ) : data.kind === 'design' ? (
                   <div className='text-muted-foreground flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm'>
                     <Icons.palette className='size-6' />
-                    <p>AI 整版设计尚无预览：打开画布编辑并保存后自动生成。</p>
+                    <p>该设计尚无预览：打开画布编辑并保存后自动生成。</p>
                     <Link
                       href={`/dashboard/design/${assetId}`}
                       className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}

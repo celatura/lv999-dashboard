@@ -36,7 +36,7 @@ const OBJECT_TYPE_META: Record<DesignObjectType, { label: string; icon: Icon }> 
 /**
  * 文字水平对齐选项（Konva Text align）。
  * align 仅在文字设了换行宽度 width 时可见生效，故无 width 的自由文字不展示该组
- * （AI 整版产出的标题/副标题均带 width，可在此调整对齐）。
+ * （设了 width 的文字可在此调整对齐）。
  */
 const TEXT_ALIGN_OPTIONS: { value: TextAlign; label: string }[] = [
   { value: 'left', label: '左' },

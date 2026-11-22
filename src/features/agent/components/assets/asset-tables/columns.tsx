@@ -28,7 +28,7 @@ const AssetPreviewDialog = dynamic(
   { ssr: false }
 );
 
-/** AI 整版产出、尚未在画布保存的 design：无预览 PNG（预览由保存时客户端导出） */
+/** 尚未在画布保存过的 design：无预览 PNG（预览由保存时客户端导出） */
 function isPreviewlessDesign(asset: Asset): boolean {
   return asset.kind === 'design' && !asset.hasPreview;
 }
@@ -53,7 +53,7 @@ function AssetTitleCell({ asset }: { asset: Asset }) {
         <span className='block truncate font-medium group-hover:underline'>{asset.title}</span>
         {openInEditor && (
           <span className='text-muted-foreground block truncate text-xs'>
-            AI 整版 · 打开编辑生成预览
+            尚未生成预览 · 打开编辑保存后生成
           </span>
         )}
       </span>
@@ -91,7 +91,7 @@ function AssetTitleCell({ asset }: { asset: Asset }) {
  * 行首缩略图：图片/设计资产经同源 /raw 代理加载 36px 预览（设计取导出 PNG），
  * 视频资产经 /raw?snapshot=1 加载 OSS 截帧封面 + 播放图标 overlay（列表不渲染 <video>，
  * 避免 10+ 视频并发预加载阻塞页面）；文本类资产与加载失败回退为类型图标 tile；
- * 无预览的 design（AI 整版首轮）直接走占位 tile，不发必然 404 的 /raw 请求；
+ * 无预览的 design（如预览导出超预算）直接走占位 tile，不发必然 404 的 /raw 请求；
  * 图片/设计缩略图走 `?thumb=1`（OSS 等比缩放）+ 版本参数，不拉原图（见 lib/asset-url.ts）；
  * bg-muted 兼作暗色下透明图底色。
  */

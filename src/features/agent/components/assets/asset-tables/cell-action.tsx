@@ -57,7 +57,7 @@ export function CellAction({ data }: CellActionProps) {
   const deleteMutation = useMutation(deleteAssetMutation);
 
   const importable = IMPORTABLE_KINDS.includes(data.kind);
-  // 无预览的 design（AI 整版首轮）无 PNG 可下：隐藏下载，引导先进画布保存生成预览
+  // 无预览的 design 无 PNG 可下：隐藏下载，引导先进画布保存生成预览
   const downloadable = data.kind !== 'design' || data.hasPreview;
 
   // 首次打开后才挂载（挂载即触发 chunk 加载）；之后保持挂载以保留关闭动画

@@ -1,6 +1,5 @@
 import { tool, type InferUITools, type UIMessage } from 'ai';
 import { z } from 'zod';
-import { LAYOUT_KEYS } from '@/features/design/constants/layouts';
 import { ASSET_KIND_VALUES } from '../constants/asset-kinds';
 import { ASPECT_KEYS } from '../constants/image-models';
 import { VIDEO_ASPECT_KEYS } from '../constants/video-models';
@@ -166,44 +165,6 @@ export const videoAssetOutputSchema = z.object({
   kind: z.literal('video'),
   sizeBytes: z.number(),
   sourceAssetId: z.uuid().optional()
-});
-
-// ---------------------------------------------------------------------------
-// composeDesign（整版设计）
-// ---------------------------------------------------------------------------
-
-export const COMPOSE_DESIGN_DESCRIPTION =
-  '一句话产出「整版设计」（封面 / 海报 / 头图）：内部先文生图，再按版式模板把主图与标题 / 副标题排好版，产出可在设计画布继续编辑的 design 资产（文字为可编辑对象，非烧录到图里）。用户要「做一张…封面，标题是…」这类图文整版需求时用本工具；只要一张图时用 createImageAsset。imagePrompt 只描述画面（不要要求在图里写标题文字）；调用前先想好版式与文案；一次对话不要多次调用。';
-
-export const composeDesignInputSchema = z.object({
-  title: z.string().min(1).max(100).describe('设计资产标题'),
-  imagePrompt: z
-    .string()
-    .min(1)
-    .max(2000)
-    .describe(
-      '主图文生图提示词：完整自包含的画面描述（中文优先，主体/风格/构图/色调/氛围）。不要要求画面里出现标题文字，文字由版式排上去'
-    ),
-  heading: z.string().max(60).optional().describe('可选：主标题文字（排入版面）；不传则用 title'),
-  subheading: z.string().max(120).optional().describe('可选：副标题 / 一句话说明；不需要时省略'),
-  layout: z
-    .enum(LAYOUT_KEYS)
-    .describe(
-      '版式："top-image" 上图下文（封面常用）；"full-image-bar" 全图 + 底部半透明标题条（图为主视觉）；"left-image" 左图右文（横版头图，竖版自动退化为上图下文）'
-    ),
-  aspect: z
-    .enum(ASPECT_KEYS)
-    .optional()
-    .describe('可选：画布比例。竖版小红书封面 "3:4"、横版头图 "16:9"、方形 "1:1"；不传默认 "3:4"')
-});
-
-/** composeDesign 输出：design 资产 + 作为主图沉淀的 image 资产 id */
-export const designAssetOutputSchema = z.object({
-  assetId: z.uuid(),
-  title: z.string(),
-  kind: z.literal('design'),
-  sizeBytes: z.number(),
-  imageAssetId: z.uuid()
 });
 
 // ---------------------------------------------------------------------------
@@ -402,11 +363,6 @@ export const agentToolContracts = {
     description: KNOWLEDGE_SEARCH_DESCRIPTION,
     inputSchema: knowledgeSearchInputSchema,
     outputSchema: knowledgeSearchOutputSchema
-  }),
-  composeDesign: tool({
-    description: COMPOSE_DESIGN_DESCRIPTION,
-    inputSchema: composeDesignInputSchema,
-    outputSchema: designAssetOutputSchema
   }),
   loadSkill: tool({
     description: LOAD_SKILL_DESCRIPTION,

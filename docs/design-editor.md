@@ -1,6 +1,6 @@
 # 设计画布编辑器
 
-LV999 Dashboard 的可视化创作模块：一个 Canva/Figma 式的**设计画布**，在画布上摆放文字、图形、图片（含引用 Agent 生成的图片资产），可选中/移动/缩放/旋转、撤销重做、导出 PNG，并把可编辑文档统一沉淀为 `kind='design'` 的资产。**AI 原生**：不出画布即可「AI 生成图片」（T2I）与「AI 修改选中图片」（I2I），产出即时整合进画布并沉淀为资产；在对话里一句话即可「生成整版设计」（Agent 工具 `composeDesign`：文生图 + 版式模板排版），产出直接可在本画布微调。
+LV999 Dashboard 的可视化创作模块：一个 Canva/Figma 式的**设计画布**，在画布上摆放文字、图形、图片（含引用 Agent 生成的图片资产），可选中/移动/缩放/旋转、撤销重做、导出 PNG，并把可编辑文档统一沉淀为 `kind='design'` 的资产。**AI 原生**：不出画布即可「AI 生成图片」（T2I）与「AI 修改选中图片」（I2I），产出即时整合进画布并沉淀为资产；对话中生成的图片资产也可插入本画布，叠加可编辑文字后导出。
 
 > 基于 **Konva + react-konva**。文档模型自持有、可序列化；与「我的资产」共用同一套 assets 落库与查询体系，不新增数据库表。
 
@@ -10,7 +10,7 @@ LV999 Dashboard 的可视化创作模块：一个 Canva/Figma 式的**设计画�
 
 - **入口**：`/dashboard/design`（新建空白画布）与 `/dashboard/design/[id]`（打开已存设计）；产出在 `/dashboard/assets`（我的资产）统一管理，行操作有「编辑」直达编辑器。
 - **技术形态**：react-konva 纯客户端组件，经 `next/dynamic({ ssr: false })` 挂载（canvas 无法 SSR），**不走**项目的 SSR+Suspense 数据范式。
-- **能力**：文字 / 矩形 / 圆 / 图片（资产选择或本地上传）对象的增删改；选中 / 移动 / 缩放 / 旋转、多选、复制粘贴、拖拽吸附对齐 + 参考线、图层与批量对齐、撤销重做、缩放平移、中文 IME 安全的文字编辑、属性面板（字体样式 / 换行宽度 / 对齐 / 圆角）；画布内 **AI 生图（工具栏）与 AI 改图（属性面板，替换或新增对象）**；对话内一句话生成整版（`composeDesign` 产出直接在本画布打开）；保存 / 导出 PNG / 回存资产。
+- **能力**：文字 / 矩形 / 圆 / 图片（资产选择或本地上传）对象的增删改；选中 / 移动 / 缩放 / 旋转、多选、复制粘贴、拖拽吸附对齐 + 参考线、图层与批量对齐、撤销重做、缩放平移、中文 IME 安全的文字编辑、属性面板（字体样式 / 换行宽度 / 对齐 / 圆角）；画布内 **AI 生图（工具栏）与 AI 改图（属性面板，替换或新增对象）**；保存 / 导出 PNG / 回存资产。
 
 **核心设计原则（Konva 官方铁律）**：Konva 节点只是交互层，文档是独立的可序列化纯数据；拖拽/变换只在**操作结束**（`onDragEnd`/`onTransformEnd`）提交回 React；图片对象只存**资产引用 `assetId`**，不存图片字节。
 
@@ -56,7 +56,7 @@ DesignObject（按 type 判别联合）：
 
 - `objects` 上限 `MAX_DOCUMENT_OBJECTS = 500`（防御性；请求体另有 4MB 上限）。
 - image 对象只存 `assetId`；渲染时经 `/raw` 同源代理解析为图片（见第 5 节）。
-- text 对象的 `align`（`'left'|'center'|'right'`，默认 `'left'`）对应 Konva Text 的 `align`，**仅在设了换行宽度 `width` 时可见生效**；overlay 编辑态同步为 `text-align`。为可选 + 带默认值，**旧文档无该字段仍合法（无 DB 迁移）**；AI 整版产出的标题/副标题均带 `width`，因此居中标题可直接生效。
+- text 对象的 `align`（`'left'|'center'|'right'`，默认 `'left'`）对应 Konva Text 的 `align`，**仅在设了换行宽度 `width` 时可见生效**；overlay 编辑态同步为 `text-align`。为可选 + 带默认值，**旧文档无该字段仍合法（无 DB 迁移）**；标题类文字设了宽度即可让对齐生效。
 - **schema 只允许增量演进**：新增字段必须输入可选（`.default(x)` 或 `.optional()` 二者其一，无需叠加），旧文档零迁移仍合法；**禁止删字段/改类型/收紧校验**——`parseDesignDocument` 对解析失败**静默回退空白文档**，收紧校验等于无声清空用户已存设计（确需不兼容变更时升 `version: 2` 并同时提交 v1→v2 迁移函数，改后需用真实旧文档 JSON 回放验证）。
 
 ---
@@ -79,7 +79,7 @@ design 本质是一种 asset，故复用现有资产 API 命名空间（`/api/ag
 - 预览 PNG 以 base64 传入，经 [`design/lib/preview-png.ts`](../src/features/design/lib/preview-png.ts) `decodePreviewPng` 做 PNG 魔数 + 体积校验；畸形/超限按 400 处理。
 - **生成失败文案单一来源**：两个图片端点将 `GenerationError`（审核拒绝 / 上游限流 / 鉴权 / 参数 / 超时，已由 [`image-generation.ts`](../src/features/agent/api/image-generation.ts) 的 `toUserFacingError` 映射为中文）以 `apiError(502, 'generation_failed', <中文>)` 透传（`api-error.ts` 信封的例外，见其注释）；客户端 [`design/lib/ai-image-error.ts`](../src/features/design/lib/ai-image-error.ts) `resolveAiImageError` 统一映射（402 → `INSUFFICIENT_CREDITS_MESSAGE`、429/413/404 → 中文提示、`generation_failed` → 原样展示）。计费口径沿用 billable 分类（审核拒绝不扣、abort/超时/下载失败照扣）。
 - 资产详情 `GET /assets/[id]` 的 `previewUrl` 签发条件为 **`asset.storageKey` 存在**（覆盖 image / video / design），每次查询重新签发（3600s）。
-- 下载 `GET /assets/[id]/download`：`design` 有 storageKey 时走 302 签名 URL 分支，文件名扩展名映射 `design → png`；**下载到的 PNG 尺寸 = 画布尺寸**（保存预览走 `exportPreviewBase64`，预设画布 1:1 不缩不放，详见第 6 节）；**无预览的 design**（AI 整版首轮产出，`storageKey=null`）返回 **501**（`content` 是文档 JSON，不能当 PNG 下发），列表行操作与预览弹窗相应隐藏/禁用下载。
+- 下载 `GET /assets/[id]/download`：`design` 有 storageKey 时走 302 签名 URL 分支，文件名扩展名映射 `design → png`；**下载到的 PNG 尺寸 = 画布尺寸**（保存预览走 `exportPreviewBase64`，预设画布 1:1 不缩不放，详见第 6 节）；**无预览的 design**（预览导出失败或超预算，`storageKey=null`）返回 **501**（`content` 是文档 JSON，不能当 PNG 下发），列表行操作与预览弹窗相应隐藏/禁用下载。
 - 客户端契约在 [`design/api/mutations.ts`](../src/features/design/api/mutations.ts)（`createDesignMutation` / `updateDesignMutation` / `uploadImageMutation` / **`aiGenerateImageMutation`**，写操作结束后失效 `agentKeys.assetsRoot()` + `assetRoot()`）与 [`design/api/queries.ts`](../src/features/design/api/queries.ts)（直接复用 agent 的 `assetQueryOptions` / `assetsQueryOptions`，与「我的资产」共享缓存）。画布内 AI 改图不重复定义 mutation，直接用 agent 域的 `editImageAssetMutation`（同端点、同失效逻辑）。
 
 ---
@@ -105,7 +105,6 @@ design 本质是一种 asset，故复用现有资产 API 命名空间（`/api/ag
 - `hooks/use-editor-reducer.ts`：`{ past, present(document), future, selectedIds[] }`；**一次完整操作（含批量）提交一条历史**。`ObjectPatch` 含 `assetId`（image）与 `align`（text）——「AI 改图替换」和「对齐切换」都各是一次 `update-object`，undo 可回退。
 - `lib/document.ts`：对象工厂、图层排序、`objectBounds`（rect/image 取旋转后真实 AABB，text 估算）、`unionBox`、`cloneObjectWithOffset`、`parseDesignDocument`（损坏回退空白）；**`imageReplacePatch`**（AI 改图替换：只换 `assetId`，按新图自然尺寸 contain 适配原外接框并保持视觉中心（含旋转），绝不拉伸变形）。
 - `lib/snap.ts`：`computeSnap`（移动框的 left/center-x/right × top/center-y/bottom 对齐到其他对象 + 画布，阈值内取最近，返回吸附坐标 + 参考线）/ `snapThreshold`（屏幕px / zoom）/ `sameGuides`（避免拖拽中频繁 setState）。纯函数无 Konva 依赖。
-- `lib/layouts.ts`：**版式模板（服务端纯函数，无 Konva / 无 IO，不进客户端 bundle）**——见 6.1。
 - `lib/export.ts`：`exportStageToDataURL` —— 导出前隐藏 Transformer、归一相机、Stage 设为文档尺寸，`pixelRatio` 按最长边上限折算（工具栏导出 maxDimension 2560）。**`maxPixelRatio` 默认 1（只缩不放）**：上采样不增细节只增体积，且预览 PNG 同时是下载产物（`sizeBytes` 口径 = 下载体积），缩边会让下载图小于画布。`exportPreviewBase64` 按 1920 × 1 导出并校验落在 `PREVIEW_BASE64_BUDGET`（3MB base64 ≈ 2.25MB PNG，为文档 JSON 与 4MB 请求体留余量）内，**超预算返回 undefined 丢预览保文档**（带超限载荷必撞 413、整次保存都存不下；下次保存再试）——**预设画布均 1:1 原尺寸导出**。
 - `constants/canvas.ts`：画布尺寸 / 填充色 / 字号 / 圆角 / 换行宽度预设、缩放范围与 `createEmptyDocument()`。
 - 组件：
@@ -120,23 +119,6 @@ design 本质是一种 asset，故复用现有资产 API 命名空间（`/api/ag
   - `asset-image-picker.tsx`：从「我的资产」image 选图 **+ 顶部「上传本地图片」区**（FileUploader accept image/png·jpeg·webp、10MB → `uploadImageMutation` → 拿 `{id,width,height}` → `insertImage` 居中插入 + 关弹窗 + 失效资产列表）。网格缩略图走 `assetThumbUrl()`（本弹窗一次列 60 张，不拉原图）；`onLoad` 记的 `naturalWidth/Height` 仅用于取宽高比，因此缩放安全（详见第 5 节）。
   - `text-overlay.tsx`（双击文字 → 覆盖原生 `<textarea>` 编辑、失焦提交；保证中文 IME。**Konva fontStyle 标记串必须拆成 CSS `fontStyle` + `fontWeight` 两个属性**：`font-style` 只接受 normal/italic/oblique，直接塞 `'bold'` / `'bold italic'` 会被浏览器整条丢弃，而编辑态 Konva Text 是 `visible=false`（只剩 textarea），粗体会当场“变细”；自由文字的单行宽度估算系数也按粗体上调（0.6 → 0.66）以贴近 Konva 折行点）
 
-### 6.1 一句话生成整版设计（Agent 工具 `composeDesign`）
-
-入口在**对话**而非画布：用户说「做一张秋日漫步的小红书封面，标题《杭州秋日漫步》」→ Agent 调 [`composeDesign`](../src/features/agent/api/agent.ts) → 对话内返回可点卡片（[`tool-design-part.tsx`](../src/features/agent/components/chat/tool-design-part.tsx)）→ 进本画布微调。
-
-**职责划分（布局质量不交给模型）**：模型只给内容（标题文案 / 图片 prompt / 选哪个版式）；**坐标、字号、对齐、留白全由服务端代码计算**，因此不存在自由坐标导致的乱排。
-
-[`lib/layouts.ts`](../src/features/design/lib/layouts.ts)（纯函数）：
-
-- `composeDesignDocument({ layout, aspect?, image, text })` → 完整 `DesignDocument`：解析画布尺寸 → 执行版式 → sanitize → `designDocumentSchema.safeParse` 终校验（失败回落「主图 + 标题」兜底版式）。
-- **3 个版式**：`top-image`（上图下文：主图贴顶占上部 ~60%，文字块在剩余空间垂直居中，带装饰条）、`full-image-bar`（全图 + 底部半透明标题条，条高按文字块自适应、钳制在画布高 16%~42%）、`left-image`（左图右文，主图占左 56%；**竖版画布自动退化为 top-image**）。
-- **contain 适配**：主图一律等比缩放至完全落入区域（不裁切不变形，与 `imageReplacePatch` 同口径），比例不合时的留白由背景色承担。`imageRegionRatio(layout, aspect)` 回传版式主图区域的宽高比，供工具从文生图比例档中挑最接近的一档（主图贴合区域 → 几乎无留白；画布比例仍由 `aspect` 决定）。
-- **文字度量**：`estimateTextWidth`（CJK ≈ 1×fontSize、其余 ≈ 0.55×，带安全系数）+ `estimateLines` + `fitFontSize`（超长标题逐档缩字号直到满足最大行数）+ **`pickFontSize`（短文案优先单行）**：只需缩 ≤15% 字号就能一行排下时按单行，避免 Konva 对 CJK 按字断行把「城市漫步地图」拆成「城市漫步地 / 图」；长标题仍走多行（缩到单行会小到不可读）。字号再按画布宽相对 1080 等比缩放并钳制上下限；文字块高度按 Konva `lineHeight=1` 的口径（行数 × 字号）累加，保证与渲染一致。
-- **配色**：MVP 固定两套（浅底深字 / 深底浅字），由版式自选（`full-image-bar` 用深色），模型不参与配色决策。
-- **sanitize**：对象坐标/尺寸钳制到画布内、对象数 ≤ `MAX_DOCUMENT_OBJECTS`、image 的 `assetId` 只允许本次文生图产出的主图（防模型臆造 id）。
-- **无预览落库**：`createDesignAsset(previewPng=null)` → `storageKey=null`、`sizeBytes` 回退文档 JSON 字节；服务端不渲染预览（规避 serverless 无中文字体、sharp-SVG 渲染中文失败的风险），用户打开画布保存时由客户端 Konva 导出补上（`updateDesignAsset` 重传 previewPng 同时更正 `sizeBytes`）。
-- **计费**：仅内含的一次文生图计费（image 档，流水 meta 记 `assetId` + `compose: true`）；design 落库为纯 JSON 组装、不调付费 API → **不额外计费**。余额不足在工具入口抛中文错误（无上游调用）；生图失败沿用 `GenerationError` 中文透传（审核拒绝不扣费）。
-
 ---
 
 ## 7. 页面路由
@@ -145,7 +127,7 @@ design 本质是一种 asset，故复用现有资产 API 命名空间（`/api/ag
 - [`app/dashboard/design/[id]/page.tsx`](../src/app/dashboard/design/[id]/page.tsx)（server）：`auth` + `isUuid` + 归属且 `kind==='design'` 校验（否则 `notFound()`），把 `parseDesignDocument(content)` 作为初始文档传入客户端编辑器（`key={asset.id}`），并传 `initialHasPreview={asset.storageKey !== null && parsed !== null}`（无改动保存时据此跳过预览重导；文档解析失败而回退空白时旧 PNG 已不对应内容，必须视为无预览强制重导）。
 - [`app/dashboard/design/loading.tsx`](../src/app/dashboard/design/loading.tsx)：骨架。
 - 导航：[`config/nav-config.ts`](../src/config/nav-config.ts) 「概览」组新增「设计画布」（`icon: 'palette'`）。
-- 我的资产：预览弹窗对 `design` 展示导出 PNG + 「编辑」入口；表格行操作对 design 显示「编辑」。**无预览的 design**（`composeDesign` 产出后尚未在画布保存）：列表缩略图显示虚线占位 tile（不发必然 404 的 `/raw` 请求）+ 标题下提示「AI 整版 · 打开编辑生成预览」，点击直接进画布；预览弹窗内同样给「尚无预览 + 打开编辑」引导（`Asset.hasPreview` 由服务端按 `storageKey` 是否存在下发）。
+- 我的资产：预览弹窗对 `design` 展示导出 PNG + 「编辑」入口；表格行操作对 design 显示「编辑」。**无预览的 design**（预览导出失败或超预算）：列表缩略图显示虚线占位 tile（不发必然 404 的 `/raw` 请求）+ 标题下提示「尚未生成预览 · 打开编辑保存后生成」，点击直接进画布；预览弹窗内同样给「尚无预览 + 打开编辑」引导（`Asset.hasPreview` 由服务端按 `storageKey` 是否存在下发）。
 
 ---
 
@@ -163,8 +145,6 @@ design 本质是一种 asset，故复用现有资产 API 命名空间（`/api/ag
 ## 9. 手动验收清单
 
 新建 → 拖拽/缩放/旋转 → 加资产图片 → **上传本地图片（PNG/JPEG/WebP→插入画布 + 资产列表现「上传」来源）** → **工具栏「AI 生成图片」：填 prompt + 选比例 → 生成中 spinner/禁重复提交/禁关闭 → 图插入画布（等比居中选中）+「我的资产」新增 image（content=prompt）+ Credits 扣 image 档（流水 meta 记 assetId）；余额 0 → 402 文案且无上游调用；审核拒绝 → 中文错误 + 不扣费** → **选中 image → 属性面板「AI 修改」：填指令 →「替换」后对象 assetId 变为新资产（位置保持、不变形、**undo 一步回退替换**）；「新增」则多一个对象；新资产 `sourceAssetId` 指向源；Credits 扣 image 档（edit=true）** → **Shift 多选多个对象→整体拖动/删除/对齐** → **Ctrl+C/V 复制粘贴、Ctrl+D 快速复制（新 id + 偏移）** → **拖动吸附到其他对象边缘/中心与画布中线（蓝色参考线，松手即对齐）** → **旋转 45°/90° 的矩形/图片拖到另一对象左侧：参考线贴旋转后最左沿、松手后视觉边齐平；多选含旋转对象做左/右/顶/底对齐：视觉边齐平（非按旋转前原点）** → 改文字（中文输入法）→ **选中文字切「加粗/斜体」（可叠加为 bold italic，再点取消）；加粗后双击进入编辑态，textarea 里的文字仍应为粗体（不变细），失焦后与编辑态粗细一致；设「换行宽度」360/540/720 后长文案自动折行且「对齐」组出现，点「不限」回到自由文字且对齐组隐藏（保存重开后仍一致）** → **选中矩形切「圆角」0/8/12/24/48（新建矩形默认 12 应高亮）** → **选中标题改对齐（左/中/右，仅带换行宽度的文字展示该组）** → 撤销重做（批量操作一步回退）→ 保存 → 在「我的资产」见 design 预览 → 点「编辑」重新打开 → 导出 PNG。
-
-**AI 整版（对话入口）**：对话说「做一张 3:4 小红书封面，主题是秋日漫步，标题《杭州秋日漫步》，副标题『周末去哪儿』」→ 工具 loading（含文生图 20-70s）→ 对话现 design 卡片 → 点「打开编辑」进画布：主图不变形、标题居中且有字号层次、无越界/乱排；**3 种版式各试一次**（`top-image` / `full-image-bar` / `left-image`），横版 `aspect` 试 `left-image`、竖版试 `left-image` 应退化为上图下文；Credits 只扣 image 档（流水详情为「图片生成（整版设计主图）」）、design 不额外扣；余额 0 → 中文余额不足且无上游调用；该 design 在资产列表为虚线占位 + 「AI 整版 · 打开编辑生成预览」，画布保存后缩略图出现、`sizeBytes` 更正为 PNG 体积、**下载到的 PNG 尺寸 = 画布尺寸**（1920×1080 画布不得出现 1280×720 这种缩边）。
 
 > 弹层内快捷键隔离：打开任一画布对话框（插入图片 / AI 生成 / AI 修改）后按 Delete/Backspace 不应删除已选中的画布对象。
 
