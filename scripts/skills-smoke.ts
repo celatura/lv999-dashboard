@@ -136,7 +136,6 @@ const validPayload = {
   name: '测试技能',
   description: '当用户要测试时使用',
   instructions: '测试指令',
-  placeholder: null,
   tools: null,
   examples: []
 };
@@ -187,7 +186,6 @@ for (const template of SKILL_TEMPLATES) {
   const { key: _key, ...rest } = template;
   const payload = {
     ...rest,
-    placeholder: rest.placeholder ?? null,
     tools: rest.tools ? [...rest.tools] : null,
     examples: [...(rest.examples ?? [])]
   };

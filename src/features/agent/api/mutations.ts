@@ -23,7 +23,7 @@ function invalidateConversations(): void {
   void queryClient.invalidateQueries({ queryKey: agentKeys.conversations() });
 }
 
-/** 技能域失效：目录 + 管理页详情一起刷新（同一 skillsRoot） */
+/** 技能域失效：管理页详情刷新（skillsRoot 覆盖全部技能查询） */
 function invalidateSkills(): void {
   void getQueryClient().invalidateQueries({ queryKey: agentKeys.skillsRoot() });
 }

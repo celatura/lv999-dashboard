@@ -55,8 +55,6 @@ export const MessageItem = memo(function MessageItem({
     const imageParts = message.parts.filter(
       (part): part is FileUIPart => part.type === 'file' && part.mediaType.startsWith('image/')
     );
-    // 本条消息显式指定的技能（随消息 metadata 持久化；名称仅用于展示）
-    const skillName = message.metadata?.skillName;
     return (
       <Message align='end'>
         <MessageContent>
@@ -75,15 +73,6 @@ export const MessageItem = memo(function MessageItem({
                   />
                 );
               })}
-            </div>
-          )}
-          {skillName && (
-            <div className='flex justify-end'>
-              <span className='bg-primary/10 text-primary flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs'>
-                <Icons.sparkles className='size-3.5 shrink-0' />
-                <span className='truncate'>{skillName}</span>
-                <span className='text-primary/70 shrink-0'>技能</span>
-              </span>
             </div>
           )}
           {message.parts.map((part, index) => {

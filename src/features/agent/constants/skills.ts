@@ -2,7 +2,7 @@
  * 技能引擎 —— 按需加载的「专家工作流包」的运行时逻辑：
  * system 里只常驻轻量目录（名称 + 何时用），模型判断任务匹配后调用 loadSkill
  * 读取完整正文（instructions + 示例），正文作为 tool result 进入消息历史；
- * 用户也可以对「某一条消息」显式指定技能（消息 metadata.skillId），服务端直接注入并限制工具边界。
+ * 技能由模型按目录描述自动发现，不提供「本条消息显式指定」入口。
  *
  * 技能数据只有一处来源：skills 表（按 userId 隔离，见 skill-service.ts）。
  * 代码内的示例只作为「模板」服务「从模板新建」的表单预填（constants/skill-templates.ts），
@@ -10,7 +10,8 @@
  * id 为用户技能的 uuid，也是历史消息 / 续答回灌的解析依据；改名不影响已持久化的引用。
  *
  * 依赖方向：agent.ts → 本文件（单向）。工具名联合类型定义在此，避免反向 import 循环；
- * 历史消息校验用的 agentValidationTools 恒为全量（不随技能过滤），只有 buildAgent 的 tools 受限。
+ * 历史消息校验用的 agentValidationTools 恒为全量；buildAgent 同样全量注册业务工具，
+ * 工具边界仅由 prepareStep 的 activeTools 在加载技能后收窄。
  */
 
 /** Agent 业务工具名（技能工具边界可配置；loadSkill / askUser 为系统工具，不在此列） */
@@ -60,8 +61,6 @@ export interface SkillRegistryEntry {
   description: string;
   /** 技能完整正文（专家人设 + 工作流），按需加载 */
   instructions: string;
-  /** 选中后输入框引导语 */
-  placeholder?: string;
   /** 工具边界；未声明 = 全量（加载后本次回复内生效） */
   tools?: readonly AgentToolName[];
   /** few-shot 示范（每技能 ≤2 条），随正文按需返回，不常驻 system */
@@ -121,12 +120,12 @@ export function renderSkillCatalog(skills: readonly SkillRegistryEntry[]): strin
     skills.length > MAX_CATALOG_SKILLS
       ? `\n（另有 ${skills.length - MAX_CATALOG_SKILLS} 个技能未在目录中；目录最多 ${MAX_CATALOG_SKILLS} 个，可在技能管理页精简技能数量。）`
       : '';
-  return `\n\n# 可用技能（按需加载）\n当用户任务明显匹配下面的某个技能时，先调用 loadSkill 加载它的完整工作流，再按该工作流执行；不要凭空假设技能内容。若历史中已加载过同一技能，可直接沿用。\n${catalog}${overflow}\n技能加载后，在本次回复内按该技能的指令与工具边界工作；一次回复尽量只加载一个技能（多个技能的工具边界取交集，可能裁掉必需工具）。`;
+  return `\n\n# 可用技能（按需加载）\n当用户任务明显匹配下面的某个技能时，先调用 loadSkill 加载它的完整工作流，再按该工作流执行；不要凭空假设技能内容。\n${catalog}${overflow}\n技能加载后，在本次回复内按该技能的指令与工具边界工作；工具边界不跨请求保留——历史里已加载过的正文可以沿用，但若本轮需要该技能的工具边界，必须重新调用 loadSkill。一次回复尽量只加载一个技能（多个技能的工具边界取交集，可能裁掉必需工具）。`;
 }
 
 /**
  * 技能正文渲染：instructions + few-shot 示范段落（空则仅 instructions）。
- * 由 loadSkill 工具结果与「本条消息指定技能」的 system 注入共用，保证两种入口内容一致。
+ * 仅由 loadSkill 工具结果使用；正文按需进入消息历史，不常驻 system。
  */
 export function renderSkillBody(skill: SkillRegistryEntry): string {
   const examples = skill.examples?.length

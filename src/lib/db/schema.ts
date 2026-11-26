@@ -18,7 +18,7 @@ import type { AgentToolName, SkillExample } from '../../features/agent/constants
 /**
  * Agent 创作模块数据表
  *
- * - conversations: 会话（含模型选择；技能不落会话列，改由用户消息 metadata.skillId 指定）
+ * - conversations: 会话（含模型选择；技能不落会话列，由模型按需自动发现）
  * - messages: 会话消息（parts 与 AI SDK 的 UIMessage.parts 结构对齐，原样存储）
  * - assets: 用户资产（Agent 生成 source='agent' / 用户上传 source='upload'）；
  *   文本内容存 content 列，二进制走 OSS 只存 storage_key；
@@ -97,7 +97,7 @@ export const assets = pgTable(
 
 /**
  * 用户技能（按需加载的专家工作流包）：与运行时 SkillRegistryEntry 同构，用户私有（按 userId 隔离）。
- * 消息通过 metadata.skillId 显式指定技能，或由模型 loadSkill 按需加载；
+ * 由模型在 system 轻量目录中自动发现，按需经 loadSkill 加载完整正文；
  * 映射为 SkillRegistryEntry 后复用 buildAgent 的目录/加载/工具边界（零重复实现）。
  * tools 为 null = 全量（未声明同语义）；examples null/空 = 无示例。
  */
@@ -109,7 +109,6 @@ export const skills = pgTable(
     name: text('name').notNull(),
     description: text('description').notNull(),
     instructions: text('instructions').notNull(),
-    placeholder: text('placeholder'),
     /** 工具白名单；null = 全量；非 null 时至少 1 个（空数组会被 schema 拒绝） */
     tools: jsonb('tools').$type<AgentToolName[] | null>(),
     /** few-shot 示例（0-2 条）；null/空 = 无 */

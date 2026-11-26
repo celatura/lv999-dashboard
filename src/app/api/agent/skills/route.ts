@@ -3,7 +3,6 @@ import { apiError } from '@/lib/api-error';
 import { checkRateLimit } from '@/features/agent/api/rate-limit';
 import {
   createSkill,
-  listSkillCatalogForUser,
   listSkillDetailsForUser,
   SkillNameConflictError
 } from '@/features/agent/api/skill-service';
@@ -16,18 +15,15 @@ const SKILLS_RATE_LIMIT = 30;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 
 /**
- * GET：默认返回轻量技能目录（不含正文），供输入区选择器/空态使用；
- * `?include=body` 返回完整内容，仅供技能管理页（编辑）。
+ * GET：返回完整技能内容（含正文），仅供技能管理页（编辑）使用。
+ * 聊天页不再消费技能目录：技能由模型按 system 目录自动发现、按需 loadSkill。
  */
-export async function GET(request: Request) {
+export async function GET() {
   const userId = await getUserId();
   if (!userId) {
     return apiError(401, 'unauthorized', 'Unauthorized');
   }
-  const includeBody = new URL(request.url).searchParams.get('include') === 'body';
-  const skills = includeBody
-    ? await listSkillDetailsForUser(userId)
-    : await listSkillCatalogForUser(userId);
+  const skills = await listSkillDetailsForUser(userId);
   return Response.json({ skills });
 }
 

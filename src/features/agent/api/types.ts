@@ -34,24 +34,15 @@ export interface ChatMessage {
 /**
  * 消息 metadata：
  * - assistant：streamId 随流下发，客户端停止时据此携带最新流 id
- * - user：skillId / skillName 记录「本条消息显式指定的技能」，服务端据此强制加载并限制工具边界；
- *   随消息持久化，重新生成/编辑时天然保持同一技能
+ * - user：不携带技能字段，技能统一由模型在 system 目录中自动发现、按需加载
  */
 export interface AgentMessageMetadata {
   streamId?: string;
-  skillId?: string;
-  skillName?: string;
   /**
    * 服务端计时的 reasoning 时长（毫秒），key 为该消息内 reasoning part 的序号。
    * 随消息 metadata 持久化：刷新 / 切回历史会话后仍能显示「思考了 N 秒」。
    */
   reasoningDurations?: Record<number, number>;
-}
-
-/** 客户端「本条消息技能」选择：只需 id + name（正文/描述由技能目录查询补齐） */
-export interface SkillSelection {
-  id: string;
-  name: string;
 }
 
 /** 自定义 data parts：conversation-title 为 transient（不入消息 parts），仅经 useChat onData 接收 */
@@ -234,21 +225,19 @@ export type BatchDeleteRequest = z.infer<typeof batchDeleteRequestSchema>;
 export type { AgentToolName, SkillExample };
 
 /**
- * 技能目录项（轻量）：常驻 system 的技能目录、输入区选择器、空态推荐只用这些字段。
- * 不含 instructions/examples，避免聊天页为一个小按钮下载全部技能正文。
+ * 技能基础字段：管理页列表 / 详情与技能 API 的公共部分。
+ * 完整正文与工具边界见 SkillDetail（按需加载，不常驻 system）。
  */
 export interface SkillCatalogItem {
   id: string;
   name: string;
   description: string;
-  /** 选中后输入框引导语（可选，UI 用） */
-  placeholder: string | null;
   /** 技能更新时间（管理页展示用） */
   updatedAt: string | null;
 }
 
 /**
- * SkillRegistryEntry → 轻量目录项：service 与管理页共用，避免字段映射各写一份而漂移。
+ * SkillRegistryEntry → 基础字段：管理页详情的公共映射，避免字段映射各写一份而漂移。
  */
 export function toCatalogItem(
   entry: SkillRegistryEntry,
@@ -258,7 +247,6 @@ export function toCatalogItem(
     id: entry.id,
     name: entry.name,
     description: entry.description,
-    placeholder: entry.placeholder ?? null,
     updatedAt
   };
 }
@@ -278,12 +266,7 @@ export interface SkillDetail extends SkillCatalogItem {
 /** 兼容旧命名：管理页沿用 SkillListItem */
 export type SkillListItem = SkillDetail;
 
-/** GET /api/agent/skills（目录） */
-export interface SkillsResponse {
-  skills: SkillCatalogItem[];
-}
-
-/** GET /api/agent/skills?include=body（完整内容，管理页） */
+/** GET /api/agent/skills（完整内容，管理页） */
 export interface SkillDetailsResponse {
   skills: SkillDetail[];
 }
@@ -316,7 +299,6 @@ export const skillMutationSchema = z.object({
     .trim()
     .min(1, '工作流正文不能为空')
     .max(8000, '工作流正文不超过 8000 字'),
-  placeholder: z.string().trim().max(100, '输入框引导语不超过 100 字').nullish(),
   tools: z
     .array(z.enum(AGENT_TOOL_NAMES))
     .min(1, '至少选择一个工具，或全选 = 不限')

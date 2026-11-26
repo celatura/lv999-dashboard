@@ -70,13 +70,6 @@ function extractText(message: UIMessage): string {
     .join(' ');
 }
 
-/** 从用户消息 metadata 读取显式技能 id（非法形状一律忽略，按自动模式处理） */
-function readExplicitSkillId(metadata: unknown): string | undefined {
-  if (!metadata || typeof metadata !== 'object') return undefined;
-  const value = (metadata as { skillId?: unknown }).skillId;
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
-
 /**
  * 从「续答的 assistant 消息」中收集上一轮 loadSkill 已加载技能的稳定 id。
  * askUser 续答是新的 HTTP 请求，Agent 的 loadedSkills 会重置；技能正文虽在历史里，
@@ -188,7 +181,7 @@ export async function POST(request: Request) {
   }
 
   // 计费入口拦截：限流后、建流前；余额 ≤0 直接 402（不发起上游调用，杜绝陌生人刷爆 API）
-  // 并行：技能目录/条目（目录 + loadSkill 解析 + 本条消息显式技能）/ 余额校验 / 历史上下文规模
+  // 并行：技能条目（system 目录 + loadSkill 解析）/ 余额校验 / 历史上下文规模
   const [skillEntries, hasBalance, contextSize] = await Promise.all([
     listSkillEntriesForUser(userId),
     checkBalance(userId),
@@ -198,23 +191,6 @@ export async function POST(request: Request) {
     return apiError(402, 'insufficient_credits', INSUFFICIENT_CREDITS_API_MESSAGE);
   }
 
-  // 本条消息显式指定的技能（用户消息 metadata.skillId，随消息持久化；
-  // assistant 续答轮由上一轮流的下发 metadata 恢复，见 messageMetadata）。
-  // 归属即权限：只能命中当前用户自己的技能；用户消息命中失败 → 400，
-  // 续答轮技能已被删除时降级自动模式（不阻断已回答一半的提问）。
-  const explicitSkillId = readExplicitSkillId(incomingMessage.metadata);
-  const forcedSkill = explicitSkillId
-    ? skillEntries.find((skill) => skill.id === explicitSkillId)
-    : undefined;
-  if (explicitSkillId && !forcedSkill) {
-    if (incomingMessage.role === 'user') {
-      return apiError(400, 'unknown_skill', 'Unknown skill');
-    }
-    console.warn('[agent] explicit skill missing on continuation', {
-      conversationId,
-      explicitSkillId
-    });
-  }
   // 续答轮回灌上一轮已加载技能（用户消息没有 loadSkill part，自动为空）
   const preloadedSkillIds = readLoadedSkillIds(incomingMessage);
 
@@ -267,7 +243,6 @@ export async function POST(request: Request) {
       conversationId,
       modelKey: conversation.model,
       skills: skillEntries,
-      forcedSkill,
       preloadedSkillIds,
       usageSink,
       reservationId: reservation.id
@@ -456,15 +431,10 @@ export async function POST(request: Request) {
             // 导致 onConflictDoUpdate 覆盖其他会话的内容（历史事故：串会话 + 消息丢失）
             generateMessageId: generateId,
             // 把本轮流 id 随响应消息的 metadata 下发（客户端停止时据此携带最新流 id）；
-            // 显式技能也随 assistant 消息下发：askUser 续答只发 assistant 消息，
-            // 服务端据此在续答轮恢复「本条消息指定技能」的正文注入与工具边界。
             // reasoning-end 额外下发该段思考耗时（毫秒），供历史消息展示「思考了 N 秒」。
             messageMetadata: ({ part }) => {
               if (part.type === 'start') {
-                return {
-                  streamId,
-                  ...(forcedSkill ? { skillId: forcedSkill.id, skillName: forcedSkill.name } : {})
-                };
+                return { streamId };
               }
               if (part.type === 'reasoning-start') {
                 reasoningStarts.set(part.id, { index: reasoningCount++, time: Date.now() });

@@ -44,7 +44,7 @@ interface SkillEditDialogProps {
 
 /**
  * 技能创建/编辑对话框（受控表单，与设计画布 AI 对话框同风格）。
- * 字段：名称 / 一句话描述 / 专家指令（大 textarea + 字数计数 + 撰写提示）/ 输入框引导语（可选）/
+ * 字段：名称 / 一句话描述 / 专家指令（大 textarea + 字数计数 + 撰写提示）/
  * 工具范围（全量工具勾选，全勾 = 不限 → 存 null 全量）/ 示例（0-2 组，每组 用户输入 + 期望输出）。
  * 提交前用 skillMutationSchema 客户端校验（中文提示）；服务端再校验兜底。
  */
@@ -60,7 +60,6 @@ export function SkillEditDialog({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [placeholder, setPlaceholder] = useState('');
   const [tools, setTools] = useState<AgentToolName[]>([...ALL_TOOLS]);
   const [examples, setExamples] = useState<ExampleDraft[]>([]);
 
@@ -75,7 +74,6 @@ export function SkillEditDialog({
       setName(source.name);
       setDescription(source.description);
       setInstructions(source.instructions);
-      setPlaceholder(source.placeholder ?? '');
       // 历史数据可能是 tools: []（旧 schema 允许）；运行时表示“无业务工具”，
       // 直接回填会让保存被 min(1) 拦住，归一为全选，让用户显式确认后保存。
       setTools(source.tools?.length ? [...source.tools] : [...ALL_TOOLS]);
@@ -84,7 +82,6 @@ export function SkillEditDialog({
       setName('');
       setDescription('');
       setInstructions('');
-      setPlaceholder('');
       setTools([...ALL_TOOLS]);
       setExamples([]);
     }
@@ -122,7 +119,6 @@ export function SkillEditDialog({
       name: name.trim(),
       description: description.trim(),
       instructions: instructions.trim(),
-      placeholder: placeholder.trim() || null,
       tools: allToolsChecked ? null : tools,
       examples: cleanedExamples
     });
@@ -261,20 +257,6 @@ export function SkillEditDialog({
             >
               {instructions.length}/{MAX_INSTRUCTIONS}
             </p>
-          </div>
-
-          <div className='space-y-1.5'>
-            <label htmlFor='skill-placeholder' className='text-sm font-medium'>
-              输入框引导语（可选）
-            </label>
-            <Input
-              id='skill-placeholder'
-              value={placeholder}
-              onChange={(event) => setPlaceholder(event.target.value)}
-              placeholder='选中该技能后，对话输入框的提示语'
-              maxLength={100}
-              disabled={isPending}
-            />
           </div>
 
           <div className='space-y-2'>

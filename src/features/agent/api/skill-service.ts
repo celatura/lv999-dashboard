@@ -14,12 +14,10 @@ import {
  *
  * 技能 = 按需加载的专家工作流包，只来源于 skills 表（按 userId 隔离）。
  * 代码内的示例只是「模板」（constants/skill-templates.ts），不参与运行时读取。
- * 同一 SkillRegistryEntry 结构供 buildAgent 的目录、loadSkill 解析
- * 与「本条消息指定技能」共用，零重复实现。
+ * 同一 SkillRegistryEntry 结构供 buildAgent 的目录、loadSkill 解析与管理页共用，零重复实现。
  *
- * 读取分三档，避免把正文无谓地发给客户端：
- * - listSkillEntriesForUser：完整条目（服务端 Agent 用：目录 + loadSkill + 显式技能）
- * - listSkillCatalogForUser：轻量目录（客户端选择器/空态用）
+ * 读取分两档，避免把正文无谓地发到不需要的地方：
+ * - listSkillEntriesForUser：完整条目（服务端 Agent 用：目录 + loadSkill）
  * - listSkillDetailsForUser：完整内容（技能管理页编辑用）
  *
  * 归属即权限：读写一律按 userId 过滤，越权与不存在同样返回空（不泄漏存在性）。
@@ -43,7 +41,6 @@ function rowToEntry(row: SkillRow): SkillRegistryEntry {
     name: row.name,
     description: row.description,
     instructions: row.instructions,
-    placeholder: row.placeholder ?? undefined,
     tools: row.tools ?? undefined,
     examples: row.examples ?? undefined
   };
@@ -75,17 +72,11 @@ function listCustomRows(userId: string) {
 
 /**
  * 服务端完整条目。
- * chat 路由每请求取一次，供 system 目录、loadSkill 解析与显式技能校验共用。
+ * chat 路由每请求取一次，供 system 目录与 loadSkill 解析共用。
  */
 export async function listSkillEntriesForUser(userId: string): Promise<SkillRegistryEntry[]> {
   const rows = await listCustomRows(userId);
   return rows.map(rowToEntry);
-}
-
-/** 客户端轻量目录：选择器/空态只需名称、描述与引导语，不含正文 */
-export async function listSkillCatalogForUser(userId: string): Promise<SkillCatalogItem[]> {
-  const rows = await listCustomRows(userId);
-  return rows.map(rowToCatalog);
 }
 
 /** 技能管理页：完整内容（编辑 / 展示工具边界） */
@@ -127,7 +118,6 @@ export async function createSkill(
       name: payload.name,
       description: payload.description,
       instructions: payload.instructions,
-      placeholder: payload.placeholder ?? null,
       tools: payload.tools ?? null,
       examples: payload.examples?.length ? payload.examples : null
     })
@@ -158,7 +148,6 @@ export async function updateSkill(
       name: payload.name,
       description: payload.description,
       instructions: payload.instructions,
-      placeholder: payload.placeholder ?? null,
       tools: payload.tools ?? null,
       examples: payload.examples?.length ? payload.examples : null,
       updatedAt: new Date()
@@ -170,8 +159,7 @@ export async function updateSkill(
 
 /**
  * 删除自定义技能（uuid + 归属）。
- * 消息里的技能引用（metadata.skillId / loadSkill 历史）保留但不再解析，界面按名称展示、
- * 后续不可再选择；不触碰历史消息（已发送内容不被篡改）。
+ * 历史消息里的 loadSkill 调用保持原样（已发送内容不被篡改）；删除后新消息不再能加载该技能。
  */
 export async function deleteSkill(userId: string, id: string): Promise<boolean> {
   const db = getDb();

@@ -608,8 +608,8 @@ function loadSkillTool(params: {
  * skills：本用户可用技能（由 chat 路由一次查询后传入），用于：
  * 1) system 常驻轻量目录（名称 + 何时用）；
  * 2) loadSkill 工具按需返回完整正文；
- * 3) 用户对本条消息显式指定技能时（forcedSkill）直接注入正文并从第一步限制工具。
- * forcedSkill 缺省 = 自动模式：全量工具 + loadSkill，加载后由 prepareStep 收窄 activeTools。
+ * 3) prepareStep 在加载后按技能工具边界收窄后续步骤的 activeTools。
+ * 不提供「本条消息显式指定技能」入口：技能由模型按目录描述发现、按需加载（渐进披露）。
  * buildAgent 保持纯函数不碰 DB（解析在服务层完成）。
  * 注意：agentValidationTools 恒为全量不随技能过滤 —— 历史消息可能含任意技能的工具调用，
  * 若校验工具也过滤会导致历史校验 400。
@@ -621,8 +621,6 @@ export function buildAgent(params: {
   reservationId: string;
   /** 本用户可用技能（已解析）；缺省 = 无技能目录 */
   skills?: readonly SkillRegistryEntry[];
-  /** 用户对本条消息显式指定的技能；null/缺省 = 自动 */
-  forcedSkill?: SkillRegistryEntry | null;
   /**
    * 上一轮 assistant 已加载技能的稳定 id（askUser 续答轮从消息 parts 回灌）：
    * 续答是新请求，loadSkill 的 tool result 只在历史里，需据此恢复 loadedSkills，
@@ -635,7 +633,6 @@ export function buildAgent(params: {
 }) {
   const modelKey = isModelKey(params.modelKey) ? params.modelKey : DEFAULT_MODEL;
   const skills = params.skills ?? [];
-  const forcedSkill = params.forcedSkill ?? undefined;
   // 本次请求已加载的技能（loadSkill.execute 写入 / 续答轮从消息 parts 回灌，prepareStep 读取）：
   // Agent 每请求新建，无跨请求污染；用于加载后收窄 activeTools（工具边界只在本次回复内生效）。
   const loadedSkills = new Set<SkillRegistryEntry>();
@@ -644,12 +641,9 @@ export function buildAgent(params: {
     if (skill) loadedSkills.add(skill);
   }
 
-  const skillBlock = forcedSkill
-    ? `\n\n# 本条消息指定技能：${forcedSkill.name}\n${renderSkillBody(forcedSkill)}`
-    : renderSkillCatalog(skills);
-  const instructions = `${AGENT_INSTRUCTIONS}${skillBlock}`;
-  // 工具名 → 工厂（与 agentValidationTools 的全量工具一一对应）；按技能工具边界懒构建，
-  // 未声明技能或技能未声明 tools 时回退全量（无技能 = 通用兜底）
+  const instructions = `${AGENT_INSTRUCTIONS}${renderSkillCatalog(skills)}`;
+  // 工具名 → 工厂（与 agentValidationTools 的全量工具一一对应）；注册期始终全量，
+  // 技能加载后由 prepareStep 按工具边界收窄 activeTools
   const toolFactories: Record<AgentToolName, () => Tool> = {
     createAsset: () => createAssetTool(params),
     editAsset: () => editAssetTool(params),
@@ -661,16 +655,14 @@ export function buildAgent(params: {
     readAsset: () => readAssetTool(params),
     knowledgeSearch: () => knowledgeSearchTool(params)
   };
-  const allowedTools = (forcedSkill?.tools ?? AGENT_TOOL_NAMES).filter(
-    (name) => name in toolFactories
-  );
+  const allowedTools = AGENT_TOOL_NAMES.filter((name) => name in toolFactories);
   const tools = Object.fromEntries(
     allowedTools.map((name) => [name, toolFactories[name]()])
   ) as Record<string, Tool>;
-  // 澄清提问是跨技能的通用能力：不受技能工具边界过滤（专家模式下也可先问清需求）
+  // 澄清提问是跨技能的通用能力：不受技能工具边界过滤（技能加载后也可先问清需求）
   tools.askUser = agentToolContracts.askUser;
-  // 显式技能不提供 loadSkill：用户已选定边界，避免模型再加载另一个技能绕过
-  if (!forcedSkill && skills.length > 0) {
+  // 有技能目录时才注册 loadSkill（无技能 = 没有可加载的对象）
+  if (skills.length > 0) {
     tools.loadSkill = loadSkillTool({ skills, loadedSkills });
   }
   return new ToolLoopAgent({
@@ -685,15 +677,12 @@ export function buildAgent(params: {
     // 加载技能后收窄后续步骤可用工具（交集语义：每个声明了 tools 的技能都取交集，
     // 未声明 = 全量、不额外放宽）。activeTools 只对当前 step 生效，故每步重新计算；
     // 例如「电商（8 工具）+ 通用（未声明）」仍保持视频工具关闭，避免加载通用技能绕过成本护栏。
-    // 显式技能已在注册期过滤，无需 prepareStep。
-    prepareStep: forcedSkill
-      ? undefined
-      : () => {
-          const active = computeActiveTools([...loadedSkills]);
-          if (!active) return undefined;
-          // 澄清 / 继续加载其他技能始终可用；交集为空时模型可先澄清或换技能
-          return { activeTools: [...active, 'loadSkill', 'askUser'] };
-        },
+    prepareStep: () => {
+      const active = computeActiveTools([...loadedSkills]);
+      if (!active) return undefined;
+      // 澄清 / 继续加载其他技能始终可用；交集为空时模型可先澄清或换技能
+      return { activeTools: [...active, 'loadSkill', 'askUser'] };
+    },
     // 生命周期回调（官方推荐 onStepEnd/onEnd）：记录 step/usage/工具调用，为限额、计费与排障提供数据
     onStepEnd: ({ stepNumber, finishReason, toolCalls, usage }) => {
       // 累加每步 usage 到 route 传入的累加器（对已完成的步触发，含 abort 前的步）；

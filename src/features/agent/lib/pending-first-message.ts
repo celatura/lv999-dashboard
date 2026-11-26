@@ -13,15 +13,13 @@
  * 详见 chat-window.tsx 交接 effect 注释。
  */
 
-import type { ChatAttachment, SkillSelection } from '../api/types';
+import type { ChatAttachment } from '../api/types';
 import type { ReferencedAsset } from './asset-reference';
 
 interface PendingFirstMessage {
   conversationId: string;
   text: string;
   attachments: ChatAttachment[];
-  /** 本条消息显式指定的技能（null = 自动） */
-  skill: SkillSelection | null;
   createdAt: number;
 }
 
@@ -33,7 +31,6 @@ let draft: {
   text: string;
   references: ReferencedAsset[];
   attachments: ChatAttachment[];
-  skill: SkillSelection | null;
   createdAt: number;
 } | null = null;
 
@@ -41,10 +38,9 @@ let draft: {
 export function setPendingFirstMessage(
   conversationId: string,
   text: string,
-  attachments: ChatAttachment[] = [],
-  skill: SkillSelection | null = null
+  attachments: ChatAttachment[] = []
 ): void {
-  pending = { conversationId, text, attachments, skill, createdAt: Date.now() };
+  pending = { conversationId, text, attachments, createdAt: Date.now() };
 }
 
 /**
@@ -53,15 +49,15 @@ export function setPendingFirstMessage(
  */
 export function takePendingFirstMessage(
   conversationId: string
-): { text: string; attachments: ChatAttachment[]; skill: SkillSelection | null } | null {
+): { text: string; attachments: ChatAttachment[] } | null {
   if (!pending || pending.conversationId !== conversationId) return null;
   if (Date.now() - pending.createdAt > FRESHNESS_MS) {
     pending = null;
     return null;
   }
-  const { text, attachments, skill } = pending;
+  const { text, attachments } = pending;
   pending = null;
-  return { text, attachments, skill };
+  return { text, attachments };
 }
 
 /** 回到新会话首页时丢弃未消费的交接，避免陈旧消息在稍后访问该会话时被误发送 */
@@ -72,17 +68,15 @@ export function clearPendingFirstMessage(): void {
 export function setPendingNewConversationDraft(
   text: string,
   references: ReferencedAsset[],
-  attachments: ChatAttachment[] = [],
-  skill: SkillSelection | null = null
+  attachments: ChatAttachment[] = []
 ): void {
-  draft = { text, references, attachments, skill, createdAt: Date.now() };
+  draft = { text, references, attachments, createdAt: Date.now() };
 }
 
 export function takePendingNewConversationDraft(): {
   text: string;
   references: ReferencedAsset[];
   attachments: ChatAttachment[];
-  skill: SkillSelection | null;
 } | null {
   const current = draft;
   draft = null;
@@ -90,7 +84,6 @@ export function takePendingNewConversationDraft(): {
   return {
     text: current.text,
     references: current.references,
-    attachments: current.attachments,
-    skill: current.skill
+    attachments: current.attachments
   };
 }
