@@ -4,7 +4,11 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { after } from 'next/server';
 import { getDb } from '@/lib/db';
 import * as authSchema from '@/lib/db/auth-schema';
-import { resetPasswordEmail, verificationEmail } from '@/lib/email/templates';
+import {
+  existingUserSignUpEmail,
+  resetPasswordEmail,
+  verificationEmail
+} from '@/lib/email/templates';
 import { sendMail } from '@/lib/mailer';
 
 /**
@@ -15,8 +19,8 @@ import { sendMail } from '@/lib/mailer';
  * - **emailAndPassword**：邮箱 + 密码（min 12）；密码重置走 SMTP（`lib/mailer`），
  *   重置后吊销全部旧会话（revokeSessionsOnPasswordReset）。
  * - **emailVerification**：恒定强制——注册不建会话，未验证无法登录（403），注册接口返回
- *   合成响应（OWASP 防枚举）；注册表单另经 `/api/register/check` 主动查重并给出
- *   GitHub 式提示（登录 / 重置密码）。验证链接 1h 有效，验证成功自动登录。
+ *   合成响应（OWASP 防枚举）；重复注册由 `onExistingUserSignUp` 邮件提醒既有用户。
+ *   验证链接 1h 有效，验证成功自动登录。
  * - **session**：DB 存储 + cookie 缓存（compact，60s）；7 天过期、24h 刷新。
  * - **rateLimit**：storage=database（serverless 安全，非 memory）；登录/注册端点自定义更严窗口。
  * - **advanced**：Secure cookie 按 BETTER_AUTH_URL scheme 判定；反代下配 ipAddress 解析真实 IP 供限流分桶；backgroundTasks 用 Next `after` 兜底（Vercel/ECS 皆可），
@@ -29,6 +33,18 @@ import { sendMail } from '@/lib/mailer';
  */
 
 const isProduction = process.env.NODE_ENV === 'production';
+
+/**
+ * 邮件内链接的站点根地址（去尾斜杠）。
+ * 本地开发回退 localhost；生产必须配 BETTER_AUTH_URL，缺失时提醒邮件直接跳过（不发坏链接）。
+ */
+const appUrl = (() => {
+  const configured = [process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL]
+    .map((value) => value?.trim().replace(/\/+$/, '') ?? '')
+    .find((value) => value.length > 0);
+  if (configured) return configured;
+  return isProduction ? '' : 'http://localhost:3000';
+})();
 
 /** CSRF 白名单：baseURL 的 origin 自动受信，这里补充应用域；本地开发域仅非生产放行（去重、去空） */
 const trustedOrigins = Array.from(
@@ -54,10 +70,25 @@ export const auth = betterAuth({
     maxPasswordLength: 256,
     // 恒定强制邮箱验证：未验证用户无法登录（邮箱是唯一账号凭据）。
     // 若库中存在早期未验证账号，上线前需手动 SQL 标记为已验证（本项目当前无此类账号）。
-    // 注意：强制模式下 Better Auth 对已注册邮箱返回 200 合成响应（OWASP 防枚举）；
-    // 注册表单在提交前经 /api/register/check 主动查重并给出 GitHub 式提示，
-    // 并发竞态（查重后到写入前被抢先注册）概率极低，由「已发送」页的登录/重置提示兜底。
+    // 防枚举（官方模型）：对已注册邮箱返回 200 合成响应；既有用户由下方
+    // `onExistingUserSignUp` 邮件告知（登录 / 重置密码出口见邮件正文）。
     requireEmailVerification: true,
+    // 官方推荐：重复注册时提醒既有用户（合成响应下前端无法提示，邮件是唯一告知渠道）
+    onExistingUserSignUp: async ({ user }) => {
+      // 生产缺站点根地址时不发（避免邮件里出现不可点的相对链接）
+      if (!appUrl) {
+        console.warn('[auth] BETTER_AUTH_URL missing; skipped existing-user sign-up notice');
+        return;
+      }
+      await sendMail({
+        to: user.email,
+        ...existingUserSignUpEmail({
+          email: user.email,
+          signInUrl: `${appUrl}/auth/sign-in`,
+          emailVerified: user.emailVerified
+        })
+      });
+    },
     // 重置令牌 1h 有效、单次使用；重置成功后吊销该用户全部会话
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,

@@ -70,7 +70,7 @@ Better Auth 五表（`auth-schema.ts`）：`user` / `session` / `account` / `ver
 | 页面 | 路由 | 表单 | 客户端方法 |
 | --- | --- | --- | --- |
 | 登录 | `/auth/sign-in` | [`sign-in-form.tsx`](../src/features/auth/components/sign-in-form.tsx) | `signIn.email`（callbackURL 绝对 URL） |
-| 注册 | `/auth/sign-up` | [`sign-up-form.tsx`](../src/features/auth/components/sign-up-form.tsx) | 提交前 `POST /api/register/check` 查重（GitHub 式）+ `signUp.email`（email + name + password，min 12） |
+| 注册 | `/auth/sign-up` | [`sign-up-form.tsx`](../src/features/auth/components/sign-up-form.tsx) | `signUp.email`（email + name + password，min 12；防枚举统一 200 合成响应） |
 | 忘记密码 | `/auth/forgot-password` | [`forgot-password-form.tsx`](../src/features/auth/components/forgot-password-form.tsx) | `requestPasswordReset`（redirectTo 绝对 URL） |
 | 重置密码 | `/auth/reset-password` | [`reset-password-form.tsx`](../src/features/auth/components/reset-password-form.tsx) | `resetPassword`（token 由页面从 `?token=` 注入） |
 | 邮箱验证结果 | `/auth/verify-email` | [`verify-email-view.tsx`](../src/features/auth/components/verify-email-view.tsx) | `sendVerificationEmail`（三态：已发送 / 成功 / 失效重发，60s 冷却） |
@@ -113,15 +113,15 @@ Better Auth 注册不带头像，`user.image` 恒空 → 全站首字母占位�
 - **登录**：未验证返回 403（`EMAIL_NOT_VERIFIED`），并自动补发验证邮件（`sendOnSignIn: true`）；
 - **验证链接**：1 小时有效（JWT 无状态，重复点击幂等）；验证成功即自动登录（`autoSignInAfterVerification`）——注册邮件回落到 `/auth/verify-email`，登录补发的邮件直接落到登录目标页。
 
-### 重复注册（GitHub 式）
+### 重复注册（防枚举 + 提醒）
 
-Better Auth 在强制模式下对已注册邮箱返回 200 合成响应（OWASP 防枚举）——用户会看到「验证邮件已发送」却永远收不到信。为此注册表单在提交前调用只读查重接口 [`POST /api/register/check`](../src/app/api/register/check/route.ts)：
+官方模型（OWASP 防枚举）：强制验证模式下，注册接口对已注册邮箱与全新邮箱返回**一致的 200 合成响应**——不暴露邮箱是否已注册，也**不会**给已注册邮箱发验证信；前端统一跳「已发送」页。
 
-- 已注册 → 邮箱字段下方直接提示「该邮箱已关联一个账号。请登录或重置密码」（带链接），不提交注册；
-- 未注册 → 正常注册并跳「已发送」页；
-- 查重失败（网络 / 限流）→ 不阻塞注册，服务端合成响应兜底到「已发送」页（页面上有登录 / 重置密码出口）。
+为避免既有用户困惑，启用官方推荐的 `onExistingUserSignUp`：注册请求命中已注册邮箱时，给该邮箱发「有人尝试用你的邮箱注册」提醒（含登录链接；忘记密码可走重置）。
 
-这是**有意接受邮箱枚举**（与 GitHub 一致），查重接口按 IP 限流 10/分约束批量探测。查重与真正写入之间的并发竞态概率极低（查重后到写入前被抢先注册），不在服务端额外发提醒邮件（主流平台也不做），由「已发送」页的登录 / 重置提示兜底。
+**取舍**：未验证账号会一直占用邮箱，不能「重新注册」覆盖密码；出路是登录（未验证会自动补发验证邮件，`sendOnSignIn`）或忘记密码。若邮箱填错且忘记密码，账号作废，管理员可借用户行的「未验证」徽标识别并清理。
+
+**实现细节**：提醒邮件的登录链接依赖 `BETTER_AUTH_URL`（去尾斜杠；缺失时跳过发送，避免不可点的相对链接）；发送频率仅受注册端点 per-IP 限流（3/分）约束，未做收件人级节流（官方无此机制，按官方模型接受）。
 
 ### 生产上线前置
 
@@ -138,7 +138,7 @@ Better Auth 在强制模式下对已注册邮箱返回 200 合成响应（OWASP 
 | 发信触发 | [`auth.ts` `emailVerification`](../src/lib/auth.ts) | `sendOnSignUp` + `sendOnSignIn` + `autoSignInAfterVerification`；链接 1 小时有效 |
 | 邮件模板 | [`lib/email/templates.ts`](../src/lib/email/templates.ts) | 邮箱验证 + 密码重置共用品牌布局；链接做 HTML 实体转义（防 `&` 截断 token） |
 | 落地页 | [`app/auth/verify-email/page.tsx`](../src/app/auth/verify-email/page.tsx) | 公开页，三态：`?sent=1` 已发送 / 无参数 = 成功 / `?error=INVALID_TOKEN`、`TOKEN_EXPIRED` = 失效并可重发；`?next=` 传递注册前回跳目标 |
-| 注册查重 | [`POST /api/register/check`](../src/app/api/register/check/route.ts) + [`sign-up-form.tsx`](../src/features/auth/components/sign-up-form.tsx) | 提交前查重，GitHub 式提示；IP 限流 10/分；失败不阻塞注册 |
+| 重复注册提醒 | [`auth.ts` `onExistingUserSignUp`](../src/lib/auth.ts) + [`templates.ts`](../src/lib/email/templates.ts) | 官方推荐：注册命中已注册邮箱时给既有用户发提醒（含登录链接），弥补合成响应下前端无法提示 |
 | 重发入口 | [`verify-email-resend-form.tsx`](../src/features/auth/components/verify-email-resend-form.tsx) | 未登录输邮箱（端点防枚举：不存在 / 已验证邮箱返回一致结果）；已登录锁定会话邮箱（否则 `EMAIL_MISMATCH`）；前端 60s 冷却 + 端点内置 60s/3 限流 |
 | 登录流程 | [`sign-in-form.tsx`](../src/features/auth/components/sign-in-form.tsx) | 403（`EMAIL_NOT_VERIFIED`）→ 提示并跳验证页重发 |
 | 管理员兜底 | 用户列表行操作「标记邮箱已验证」→ `POST /api/admin/users/[id]/verify` | 邮件被收件方彻底拦截时解锁用户（幂等，isAdmin 403 守卫，限流 30/分） |
@@ -166,7 +166,7 @@ Better Auth 在强制模式下对已注册邮箱返回 200 合成响应（OWASP 
 - Session：DB 存储 + `cookieCache`（compact，**60s**——兼顾性能与「吊销即时性」：删用户 / 重置后旧 cookie 最多 60s 内仍可能被判有效）；`expiresIn` 7 天、`updateAge` 24h；`revokeSessionsOnPasswordReset: true`。
 - 密码：默认 **scrypt**（Node 原生，无额外原生依赖）；`minPasswordLength: 12`。
 - `backgroundTasks.handler`：Next.js `after`（Vercel / ECS 皆可），认证邮件后台发不阻塞响应；发信函数保持 await 以保证 `after` 等到邮件真正投递（详见 `auth.ts` 注释）。
-- 防枚举：登录 / 请求重置 / 重发验证依赖内置一致响应；注册接口在强制验证下返回 200 合成响应（OWASP 防枚举），但注册表单有意先走查重接口给出 GitHub 式提示（接受邮箱枚举，见 §5.2）。
+- 防枚举：登录 / 请求重置 / 重发验证依赖内置一致响应；注册接口在强制验证下返回 200 合成响应（OWASP 防枚举，不暴露邮箱是否已注册）。重复注册由 `onExistingUserSignUp` 邮件提醒既有用户（见 §5.2）。
 
 ---
 
@@ -200,9 +200,9 @@ bun run db:migrate
 - `GET /api/auth/ok` → `{"ok":true}`。
 - `GET /api/auth/get-session`（无 cookie）→ `null`；注册 / 登录后带 cookie → 完整 session。
 - 注册后收到验证邮件 → 点击 → 自动登录并显示「邮箱已验证」；重复点击有效链接 → 直接进入已验证状态（幂等）；伪造 / 过期 token → 显示失效并可重发。
-- 重复注册：用已注册邮箱注册 → 邮箱字段下方提示「该邮箱已关联一个账号」+ 登录 / 重置密码链接（不提交注册）。
+- 重复注册：用已注册邮箱注册 → 页面无差别提示「验证邮件已发送」（防枚举），既有邮箱收到「有人尝试用你的邮箱注册」提醒邮件。
 - 未验证登录 → 403 提示并自动补发验证邮件；点验证链接 → 自动登录并落到目标页。
-- 管理后台行操作「标记邮箱已验证」可解锁未验证用户（「邮箱状态」列刷新）。
-- 个人资料页展示邮箱验证状态徽标（强制验证下恒为「已验证」）；管理后台用户列表展示「邮箱状态」。
+- 管理后台行操作「标记邮箱已验证」可解锁未验证用户（用户行「未验证」徽标刷新）。
+- 个人资料页展示邮箱验证状态徽标（强制验证下恒为「已验证」）；管理后台用户行仅在未验证时显示警示徽标。
 - 未登录访问 `/dashboard` → 重定向 `/auth/sign-in?redirect_url=...`；登录后回跳原路径。
 - DevTools network：登录 / 会话全程无国外域名请求。

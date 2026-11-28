@@ -12,8 +12,11 @@ import type { AdminUser } from '../../api/types';
 import { CellAction } from './cell-action';
 
 /**
- * 用户管理列：用户（头像 + 名 + 邮箱，兼作搜索）/ 注册时间 / 最近登录 / 邮箱状态 / Credits 余额 / 操作。
+ * 用户管理列：用户（头像 + 名 + 邮箱，未验证邮箱带警示徽标；兼作搜索）/ 注册时间 / 最近登录 / Credits 余额 / 操作。
  * createdAt、lastSignInAt 可排序（映射服务端 orderBy）；query 列为文本搜索（ilike 模糊匹配）。
+ *
+ * 「未验证」仅在异常状态显示：强制验证下未验证用户无法登录（注册后未点邮件链接的存量记录），
+ * 列在主单元格内提示即可，不单独占一列。
  */
 
 /** 头像回退首字母：名称 → 邮箱 → '?' */
@@ -31,7 +34,14 @@ function UserCell({ user }: { user: AdminUser }) {
       </Avatar>
       <div className='min-w-0'>
         <div className='truncate font-medium'>{user.name}</div>
-        <div className='text-muted-foreground truncate text-xs'>{user.email}</div>
+        <div className='text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs'>
+          <span className='truncate'>{user.email}</span>
+          {!user.emailVerified && (
+            <Badge variant='outline' className='h-4 shrink-0 px-1 text-[10px]'>
+              未验证
+            </Badge>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -82,20 +92,6 @@ export const columns: ColumnDef<DataTableFeatures, AdminUser>[] = [
       );
     },
     meta: { label: '最近登录' }
-  },
-  {
-    id: 'emailVerified',
-    accessorKey: 'emailVerified',
-    enableSorting: false,
-    header: ({ column }: { column: Column<DataTableFeatures, AdminUser, unknown> }) => (
-      <DataTableColumnHeader column={column} title='邮箱状态' />
-    ),
-    cell: ({ row }) => (
-      <Badge variant={row.original.emailVerified ? 'secondary' : 'outline'}>
-        {row.original.emailVerified ? '已验证' : '未验证'}
-      </Badge>
-    ),
-    meta: { label: '邮箱状态' }
   },
   {
     id: 'balance',

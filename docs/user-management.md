@@ -89,9 +89,9 @@ export function isAdmin(userId: string | null | undefined): boolean {
 
 - **入口**：[`app-sidebar.tsx`](../src/components/layout/app-sidebar.tsx) 的 `SidebarFooter` 下拉，`isAdmin` 时显示「用户管理」`DropdownMenuItem` → `/dashboard/admin/users`（与 Credits 余额项并列）。
 - **页面** `dashboard/admin/users/page.tsx`（server）：`isAdmin` 校验 → `UsersListing`（服务端预取 + `Suspense`）。
-- **列表** `users-table/*`：client data-table（复用 `useDataTable` + `usersQueryOptions` + nuqs URL 状态）；列 = 用户（头像+名+邮箱）/ 注册时间 / 最近登录 / **邮箱状态** / **Credits 余额** / 操作；支持搜索 + 分页 + 排序。
-- **调 Credits 对话框** `adjust-credits-dialog.tsx`：TanStack Form（mode 加/设 + amount + note）；`amount` 字段用 **string** 类型（避免 number 与 undefined 的类型摩擦），提交时转 number → `POST …/credits` → 成功失效 `adminKeys.users` + credits 域。**发放前先看「邮箱状态」列**：未验证邮箱可能填错，密码找回链路不可靠。
-- **邮箱验证兜底**：行操作「标记邮箱已验证」（仅未验证用户显示）→ `POST …/verify` → 失效列表刷新「邮箱状态」。用于强制验证模式下邮件被收件方彻底拦截、用户永远无法登录的场景（见 [auth.md](./auth.md) §5.2）。
+- **列表** `users-table/*`：client data-table（复用 `useDataTable` + `usersQueryOptions` + nuqs URL 状态）；列 = 用户（头像+名+邮箱，**未验证邮箱带警示徽标**）/ 注册时间 / 最近登录 / **Credits 余额** / 操作；支持搜索 + 分页 + 排序。
+- **调 Credits 对话框** `adjust-credits-dialog.tsx`：TanStack Form（mode 加/设 + amount + note）；`amount` 字段用 **string** 类型（避免 number 与 undefined 的类型摩擦），提交时转 number → `POST …/credits` → 成功失效 `adminKeys.users` + credits 域。**发放前先看用户行是否带「未验证」徽标**：未验证用户无法登录，发额度无意义。
+- **邮箱验证兜底**：行操作「标记邮箱已验证」（仅未验证用户显示）→ `POST …/verify` → 失效列表刷新用户行徽标。用于邮件被收件方彻底拦截、用户永远无法登录的场景（见 [auth.md](./auth.md) §5.2）。
 - **删除对话框** `delete-user-dialog.tsx`：**二次确认**（输入用户邮箱/名匹配才可提交）+ 危险样式 → `DELETE …/[id]` → 成功失效列表 + toast 展示清理明细。
 
 ---

@@ -82,6 +82,37 @@ export function verificationEmail(input: { name?: string | null; url: string }):
 }
 
 /**
+ * 重复注册提醒（`onExistingUserSignUp`）：强制验证模式下，有人用已注册邮箱注册时发给既有用户。
+ *
+ * 官方推荐（docs/concepts/email «Require Email Verification»）：注册接口以 200 合成响应
+ * 防枚举，前端无法提示「邮箱已注册」，由本邮件告知既有用户（含登录链接）。
+ */
+export function existingUserSignUpEmail(input: {
+  email: string;
+  signInUrl: string;
+  /** 既有账号是否已验证：未验证时文案需说明登录会补发验证邮件（否则登录会被 403 拦住） */
+  emailVerified: boolean;
+}): AuthEmailContent {
+  const hint = input.emailVerified
+    ? '如果这是你，请直接登录；如果忘记了密码，可在登录页使用「忘记密码」重置。'
+    : '如果这是你，请直接登录（该邮箱尚未验证，登录时会自动补发验证邮件）；如果忘记了密码，可在登录页使用「忘记密码」重置。';
+  return {
+    subject: `有人尝试用你的邮箱注册 ${BRAND_NAME}`,
+    text: `我们收到了一次使用 ${input.email} 注册 ${BRAND_NAME} 的请求，但该邮箱已关联账号。\n\n${hint}\n\n如果不是你发起的，可以忽略这封邮件。`,
+    html: renderLayout({
+      heading: '有人尝试用你的邮箱注册',
+      paragraphs: [
+        `我们收到了一次使用 ${input.email} 注册 ${BRAND_NAME} 的请求，但该邮箱已关联账号。`,
+        hint
+      ],
+      buttonLabel: '前往登录',
+      url: input.signInUrl,
+      footnote: '如果不是你发起的，可以忽略这封邮件。'
+    })
+  };
+}
+
+/**
  * 密码重置邮件。
  * 令牌 1 小时有效、单次使用；重置成功后该用户全部会话被吊销（`revokeSessionsOnPasswordReset`）。
  */

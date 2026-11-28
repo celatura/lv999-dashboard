@@ -36,7 +36,7 @@ export const deleteUserMutation = mutationOptions({
   }
 });
 
-/** 手动标记邮箱已验证（强制验证兜底）：结束后失效列表，刷新「邮箱状态」列 */
+/** 手动标记邮箱已验证（强制验证兜底）：结束后失效列表，刷新用户行「未验证」徽标 */
 export const verifyUserEmailMutation = mutationOptions({
   mutationFn: (id: string) =>
     apiClient<{ ok: boolean }>(`/admin/users/${id}/verify`, { method: 'POST' }),
