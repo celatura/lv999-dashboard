@@ -31,6 +31,7 @@ interface UserRow {
   id: string;
   name: string;
   email: string;
+  emailVerified: boolean;
   image: string | null;
   createdAt: Date;
   lastSignInAt: Date | null;
@@ -49,6 +50,7 @@ function toAdminUser(row: UserRow, balance: number): AdminUser {
     id: row.id,
     name: resolveName(row),
     email: row.email || '（无邮箱）',
+    emailVerified: row.emailVerified,
     imageUrl: row.image ?? '',
     createdAt: row.createdAt.toISOString(),
     // max(session.createdAt) 经 leftJoin 未命中（从未登录）时为 null；用 instanceof 兜底运行时安全
@@ -117,6 +119,7 @@ export async function listUsers(filters: AdminUserFilters): Promise<AdminUsersRe
         id: user.id,
         name: user.name,
         email: user.email,
+        emailVerified: user.emailVerified,
         image: user.image,
         createdAt: user.createdAt,
         lastSignInAt: lastActive.lastSignInAt
@@ -133,6 +136,20 @@ export async function listUsers(filters: AdminUserFilters): Promise<AdminUsersRe
   const balances = await getBalancesByIds(rows.map((row) => row.id));
   const users = rows.map((row) => toAdminUser(row, balances.get(row.id) ?? 0));
   return { users, total: totalRows[0]?.value ?? 0, page, limit };
+}
+
+/**
+ * 管理员手动把某用户标记为「邮箱已验证」（强制验证的运营兜底）。
+ * 用于验证邮件彻底不可达（收件方拦截 / 域名投诉）时解锁用户；已标记视为成功（幂等）。
+ */
+export async function markUserEmailVerified(userId: string): Promise<boolean> {
+  const db = getDb();
+  const rows = await db
+    .update(user)
+    .set({ emailVerified: true, updatedAt: new Date() })
+    .where(eq(user.id, userId))
+    .returning({ id: user.id });
+  return rows.length > 0;
 }
 
 /**

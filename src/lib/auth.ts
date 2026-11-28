@@ -4,6 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { after } from 'next/server';
 import { getDb } from '@/lib/db';
 import * as authSchema from '@/lib/db/auth-schema';
+import { resetPasswordEmail, verificationEmail } from '@/lib/email/templates';
 import { sendMail } from '@/lib/mailer';
 
 /**
@@ -12,7 +13,10 @@ import { sendMail } from '@/lib/mailer';
  * - **database**：复用现有阿里云 RDS（Drizzle + postgres.js），provider `pg`；auth 五表
  *   （user/session/account/verification/rate_limit）由 `npx auth generate` 产出 `db/auth-schema.ts` 并迁移。
  * - **emailAndPassword**：邮箱 + 密码（min 12）；密码重置走 SMTP（`lib/mailer`），
- *   重置后吊销全部旧会话（revokeSessionsOnPasswordReset）；MVP 不强制邮箱验证。
+ *   重置后吊销全部旧会话（revokeSessionsOnPasswordReset）。
+ * - **emailVerification**：恒定强制——注册不建会话，未验证无法登录（403），注册接口返回
+ *   合成响应（OWASP 防枚举）；注册表单另经 `/api/register/check` 主动查重并给出
+ *   GitHub 式提示（登录 / 重置密码）。验证链接 1h 有效，验证成功自动登录。
  * - **session**：DB 存储 + cookie 缓存（compact，60s）；7 天过期、24h 刷新。
  * - **rateLimit**：storage=database（serverless 安全，非 memory）；登录/注册端点自定义更严窗口。
  * - **advanced**：Secure cookie 按 BETTER_AUTH_URL scheme 判定；反代下配 ipAddress 解析真实 IP 供限流分桶；backgroundTasks 用 Next `after` 兜底（Vercel/ECS 皆可），
@@ -48,27 +52,34 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 12,
     maxPasswordLength: 256,
-    // MVP 不强制邮箱验证（sendVerificationEmail 预留，未来开启）
-    requireEmailVerification: false,
+    // 恒定强制邮箱验证：未验证用户无法登录（邮箱是唯一账号凭据）。
+    // 若库中存在早期未验证账号，上线前需手动 SQL 标记为已验证（本项目当前无此类账号）。
+    // 注意：强制模式下 Better Auth 对已注册邮箱返回 200 合成响应（OWASP 防枚举）；
+    // 注册表单在提交前经 /api/register/check 主动查重并给出 GitHub 式提示，
+    // 并发竞态（查重后到写入前被抢先注册）概率极低，由「已发送」页的登录/重置提示兜底。
+    requireEmailVerification: true,
     // 重置令牌 1h 有效、单次使用；重置成功后吊销该用户全部会话
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
-      await sendMail({
-        to: user.email,
-        subject: '重置你的 LV999 密码',
-        text: `点击链接重置密码（1 小时内有效，仅可使用一次）：${url}`,
-        html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#111">
-  <h2 style="font-size:18px;margin:0 0 12px">重置你的 LV999 密码</h2>
-  <p style="font-size:14px;line-height:1.6;color:#444;margin:0 0 20px">
-    我们收到了你的密码重置请求。点击下方按钮设置新密码，链接 1 小时内有效且仅可使用一次。
-  </p>
-  <a href="${url}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 20px;border-radius:8px;font-size:14px">重置密码</a>
-  <p style="font-size:12px;line-height:1.6;color:#888;margin:20px 0 0">
-    如果你没有发起此请求，可以安全地忽略这封邮件。
-  </p>
-</div>`
-      });
+      // 保持 await：Better Auth 经 runInBackgroundOrAwait 把整个 promise 交给 `advanced.backgroundTasks`
+      // 的 `after` 托管，响应不被阻塞、无线程时序泄露；await 反而保证 after 等到邮件真正投递
+      //（serverless 冻结场景不丢信）。官方"不要 await"针对的是无 backgroundTasks 的实现。
+      await sendMail({ to: user.email, ...resetPasswordEmail({ url }) });
+    }
+  },
+  emailVerification: {
+    // `sendOnSignUp` 必须显式开启：Better Auth 仅在 sendOnSignUp ?? requireEmailVerification 时发信。
+    // `sendOnSignIn`：强制模式下未验证用户每次尝试登录会补发验证邮件（官方行为，仅强制模式生效）。
+    // `autoSignInAfterVerification`：验证成功即建立会话，点邮件链接直接进入登录态（官方选项），
+    //   注册验证与登录补发的邮件都因此闭环（后者会直接落到登录目标页）。
+    // 注册时的 `callbackURL`（客户端传入）决定验证链接的回落页，当前指向 `/auth/verify-email`。
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+    expiresIn: 60 * 60,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendMail({ to: user.email, ...verificationEmail({ name: user.name, url }) });
     }
   },
   session: {
@@ -87,7 +98,9 @@ export const auth = betterAuth({
     window: 60,
     max: 100,
     customRules: {
-      // 登录/注册端点更严（key 为剥离 basePath 后的路径）
+      // 登录/注册端点更严（key 为剥离 basePath 后的路径）。
+      // `/request-password-reset` 与 `/send-verification-email` 无需自加：Better Auth 内置
+      // 60s/3 的端点规则（见 rate-limiter getDefaultSpecialRules），与注册窗口同量级。
       '/sign-in/email': { window: 60, max: 5 },
       '/sign-up/email': { window: 60, max: 3 }
     }

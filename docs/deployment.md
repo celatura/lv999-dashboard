@@ -16,6 +16,7 @@
 | `proxy_buffering` | `off` | **SSE 流式必须**——开启缓冲会把逐字输出攒成一次性返回，流式体验失效 |
 | `client_max_body_size` | `12m` | 文件上传（知识库 10MB、头像等）|
 | `proxy_http_version` | `1.1` | 配合 `Connection ""` 支持长连接/SSE |
+| `X-Real-IP` | `$remote_addr` | 限流分桶依赖真实客户端 IP；必须由反代**覆盖**（客户端自带值不可信） |
 
 ```nginx
 location / {
@@ -23,6 +24,7 @@ location / {
   proxy_http_version 1.1;
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_set_header Connection "";
   proxy_read_timeout 300s;

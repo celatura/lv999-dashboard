@@ -3,7 +3,7 @@ import PageContainer from '@/components/layout/page-container';
 import { verifySession } from '@/lib/auth-session';
 import { ProfileSettings } from './profile-settings';
 
-/** 个人资料页：服务端读取会话，把当前 name/email/image 注入客户端设置组件（头像 / 改名字 / 改密码 / 登出）。 */
+/** 个人资料页：服务端读取会话，把当前 name/email/image/emailVerified 注入客户端设置组件。 */
 export default async function ProfileViewPage() {
   const verified = await verifySession();
   if (!verified) redirect('/auth/sign-in');
@@ -14,6 +14,7 @@ export default async function ProfileViewPage() {
         name={verified.user.name}
         email={verified.user.email}
         image={verified.user.image ?? null}
+        emailVerified={verified.user.emailVerified}
       />
     </PageContainer>
   );

@@ -14,6 +14,8 @@ export interface AdminUser {
   name: string;
   /** 主邮箱（无邮箱时为占位串） */
   email: string;
+  /** 邮箱是否已验证（恒定强制验证；管理员可手动标记兜底） */
+  emailVerified: boolean;
   imageUrl: string;
   /** 注册时间（ISO 字符串） */
   createdAt: string;

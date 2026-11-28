@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import * as z from 'zod';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
@@ -31,13 +32,15 @@ interface ProfileSettingsProps {
   email: string;
   /** 当前 user.image（同源代理路径，或 null） */
   image: string | null;
+  /** 邮箱是否已验证（强制验证下恒为 true；管理员手动标记后 cookieCache 最长 60s 内可能仍为旧值） */
+  emailVerified: boolean;
 }
 
 /**
  * 自建简版个人资料：头像（上传 / 更换 / 删除）+ 改名字（updateUser）+ 改密码（changePassword）+ 登出。
- * 登录邮箱只读展示（当前不支持改邮箱）。
+ * 登录邮箱只读展示（当前不支持改邮箱）；强制邮箱验证下邮箱状态恒为已验证，徽标仅作展示。
  */
-export function ProfileSettings({ name, email, image }: ProfileSettingsProps) {
+export function ProfileSettings({ name, email, image, emailVerified }: ProfileSettingsProps) {
   const router = useRouter();
 
   const nameForm = useAppForm({
@@ -84,8 +87,12 @@ export function ProfileSettings({ name, email, image }: ProfileSettingsProps) {
           <CardDescription>登录邮箱不可更改；名字可随时更新。</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className='text-muted-foreground mb-4 text-sm'>
-            登录邮箱：<span className='text-foreground font-medium'>{email}</span>
+          <div className='mb-4 flex flex-wrap items-center gap-2 text-sm'>
+            <span className='text-muted-foreground'>登录邮箱：</span>
+            <span className='text-foreground font-medium'>{email}</span>
+            <Badge variant={emailVerified ? 'secondary' : 'outline'}>
+              {emailVerified ? '已验证' : '未验证'}
+            </Badge>
           </div>
           <form
             className='space-y-4'

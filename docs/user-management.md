@@ -47,7 +47,7 @@ export function isAdmin(userId: string | null | undefined): boolean {
 - **最近登录从 session 派生**：`user` 表无 `lastSignInAt` 列，用 `session` 表 `max(createdAt) group by userId` 左连接得出（从未登录为 null）。
 - 支持分页（`limit`/`offset`）、搜索（`query` → `ilike` email/name/id）、排序（前端 `sort` JSON 解析 → `createdAt` / `lastSignInAt`，默认 `createdAt` 倒序）。
 - **余额合并**：复用 credits 的 [`getBalancesByIds`](../src/features/credits/api/service.ts) 批量读取可用额度（账户总额减冻结额度），无账户行的用户按 0。管理员设定的也是可用额度，不影响进行中的冻结；见 [credits.md](./credits.md)。
-- `AdminUser` = `{ id, name, email, imageUrl, createdAt, lastSignInAt, balance }`；`imageUrl` 取 `user.image`（邮箱注册通常为 null）；`name` 缺省回退邮箱前缀 → userId；`lastSignInAt` 未命中（从未登录）为 null。
+- `AdminUser` = `{ id, name, email, emailVerified, imageUrl, createdAt, lastSignInAt, balance }`；`emailVerified` 取 `user.emailVerified`（非阻塞邮箱验证的状态，见 [auth.md](./auth.md) §5.2），是发 Credits 前的人工核对依据；`imageUrl` 取 `user.image`（邮箱注册通常为 null）；`name` 缺省回退邮箱前缀 → userId；`lastSignInAt` 未命中（从未登录）为 null。
 
 ---
 
@@ -77,6 +77,7 @@ export function isAdmin(userId: string | null | undefined): boolean {
 | --- | --- | --- |
 | GET | `/api/admin/users` | 用户列表（分页 `page`/`limit` + `query` 搜索 + `sort` 排序）+ 合并余额 |
 | POST | `/api/admin/users/[id]/credits` | 调 Credits：body `{ mode, amount, note? }`（Zod 校验）→ grantCredits/setBalance → 返回新余额 |
+| POST | `/api/admin/users/[id]/verify` | 手动标记邮箱已验证（强制验证兜底：邮件不可达时解锁用户）；幂等 |
 | DELETE | `/api/admin/users/[id]` | 级联删除用户（`maxDuration=60`，长操作：删 user + 8 表在同一事务内 + 事务提交后并发清 OSS）；拒绝删自己 |
 
 - 复用 `apiError` 信封；Better Auth user id 非 uuid，校验非空即可（不用 `isUuid`）。
@@ -88,8 +89,9 @@ export function isAdmin(userId: string | null | undefined): boolean {
 
 - **入口**：[`app-sidebar.tsx`](../src/components/layout/app-sidebar.tsx) 的 `SidebarFooter` 下拉，`isAdmin` 时显示「用户管理」`DropdownMenuItem` → `/dashboard/admin/users`（与 Credits 余额项并列）。
 - **页面** `dashboard/admin/users/page.tsx`（server）：`isAdmin` 校验 → `UsersListing`（服务端预取 + `Suspense`）。
-- **列表** `users-table/*`：client data-table（复用 `useDataTable` + `usersQueryOptions` + nuqs URL 状态）；列 = 用户（头像+名+邮箱）/ 注册时间 / 最近登录 / **Credits 余额** / 操作；支持搜索 + 分页 + 排序。
-- **调 Credits 对话框** `adjust-credits-dialog.tsx`：TanStack Form（mode 加/设 + amount + note）；`amount` 字段用 **string** 类型（避免 number 与 undefined 的类型摩擦），提交时转 number → `POST …/credits` → 成功失效 `adminKeys.users` + credits 域。
+- **列表** `users-table/*`：client data-table（复用 `useDataTable` + `usersQueryOptions` + nuqs URL 状态）；列 = 用户（头像+名+邮箱）/ 注册时间 / 最近登录 / **邮箱状态** / **Credits 余额** / 操作；支持搜索 + 分页 + 排序。
+- **调 Credits 对话框** `adjust-credits-dialog.tsx`：TanStack Form（mode 加/设 + amount + note）；`amount` 字段用 **string** 类型（避免 number 与 undefined 的类型摩擦），提交时转 number → `POST …/credits` → 成功失效 `adminKeys.users` + credits 域。**发放前先看「邮箱状态」列**：未验证邮箱可能填错，密码找回链路不可靠。
+- **邮箱验证兜底**：行操作「标记邮箱已验证」（仅未验证用户显示）→ `POST …/verify` → 失效列表刷新「邮箱状态」。用于强制验证模式下邮件被收件方彻底拦截、用户永远无法登录的场景（见 [auth.md](./auth.md) §5.2）。
 - **删除对话框** `delete-user-dialog.tsx`：**二次确认**（输入用户邮箱/名匹配才可提交）+ 危险样式 → `DELETE …/[id]` → 成功失效列表 + toast 展示清理明细。
 
 ---

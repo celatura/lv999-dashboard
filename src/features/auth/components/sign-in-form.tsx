@@ -19,7 +19,12 @@ interface SignInFormProps {
   redirectUrl: string;
 }
 
-/** 邮箱 + 密码登录（Better Auth signIn.email）。错误信息原样展示——服务端对错误邮箱/密码返回一致通用消息（防枚举）。 */
+/**
+ * 邮箱 + 密码登录（Better Auth signIn.email）。
+ * - 邮箱/密码错误：原样展示服务端通用消息（防枚举）；
+ * - 403（强制验证模式下邮箱未验证）：引导到验证落地页重发；
+ * - 服务端开启 sendOnSignIn 时，本次尝试也会自动补发验证邮件。
+ */
 export function SignInForm({ redirectUrl }: SignInFormProps) {
   const router = useRouter();
 
@@ -34,6 +39,13 @@ export function SignInForm({ redirectUrl }: SignInFormProps) {
         callbackURL: new URL(redirectUrl, window.location.origin).href
       });
       if (error) {
+        // 403 = 强制验证模式下邮箱未验证（Better Auth EMAIL_NOT_VERIFIED），引导重发验证邮件；
+        // 带上 redirectUrl，使验证页的「返回登录」仍能回跳原目标
+        if (error.status === 403) {
+          toast.error('邮箱尚未验证，请点击验证邮件中的链接；未收到可重新发送');
+          router.push(`/auth/verify-email?sent=1&next=${encodeURIComponent(redirectUrl)}`);
+          return;
+        }
         toast.error(error.message || '登录失败，请检查邮箱和密码');
         return;
       }
