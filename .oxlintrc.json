@@ -34,9 +34,10 @@
     "react-hooks/exhaustive-deps": "warn",
 
     /* React Compiler 专属校验（本项目未在 next.config 启用 reactCompiler，手动 memo 才是真相）：
-       refs / set-state-in-effect / preserve-manual-memoization / incompatible-library / 两个依赖推断变体
+       refs / use-memo / set-state-in-effect / preserve-manual-memoization / incompatible-library / 两个依赖推断变体
        关闭；react/purity 保留（渲染期不纯调用是真 bug，SSR 与 hydration 会拿到不同值）。 */
     "react/refs": "off",
+    "react/use-memo": "off",
     "react/set-state-in-effect": "off",
     "react/preserve-manual-memoization": "off",
     "react/incompatible-library": "off",
