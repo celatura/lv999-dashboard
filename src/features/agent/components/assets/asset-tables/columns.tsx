@@ -158,6 +158,7 @@ function FavoriteCell({ asset }: { asset: Asset }) {
       }
       className={cn(
         'text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-md transition-colors disabled:opacity-50',
+        /* oxlint-disable-next-line shadcn/no-raw-colors -- 收藏星用约定俗成的金色，不随主题变化 */
         asset.favorite && 'text-amber-500 hover:text-amber-500'
       )}
     >

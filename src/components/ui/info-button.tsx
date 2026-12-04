@@ -21,13 +21,13 @@ export function InfoButton({
 }: InfoButtonProps) {
   const { setContent, setOpen } = useInfobar();
 
-  // Set content on mount so the infobar has it ready, but don't force it open
-  const contentRef = React.useRef(content);
-  contentRef.current = content;
+  // Set content on mount so the infobar has it ready, but don't force it open.
+  // useEffectEvent 让 effect 读到最新的 content，又不必把它写进依赖。
+  const onMount = React.useEffectEvent(() => setContent(content));
 
   React.useEffect(() => {
-    setContent(contentRef.current);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    onMount();
+  }, []);
 
   const handleClick: React.ComponentProps<typeof Button>['onClick'] = (e) => {
     setContent(content);

@@ -51,6 +51,10 @@ function isActivePath(pathname: string, url: string) {
 // 2.375rem 图标轨配 4px 左右内边距，32px 按钮两侧各留 12px
 const railPadding = 'group-data-[collapsible=icon]:px-1';
 
+// 导航项样式集中在这里，ui/sidebar.tsx 保持与上游 base-nova 一致。
+// 选中 = 胶囊 + 中等字重；悬停是同一胶囊的 30%，所以悬停不会看起来像第二个选中项。
+const navItemClass = 'hover:bg-sidebar-accent/30 data-active:hover:bg-sidebar-accent';
+
 export default function AppSidebar({ isAdmin = false, user = null }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -107,7 +111,7 @@ export default function AppSidebar({ isAdmin = false, user = null }: AppSidebarP
                         <SidebarMenuButton
                           tooltip={item.title}
                           isActive={active}
-                          className='group/collapsible'
+                          className={cn('group/collapsible', navItemClass)}
                         />
                       }
                     >
@@ -130,6 +134,7 @@ export default function AppSidebar({ isAdmin = false, user = null }: AppSidebarP
                                   />
                                 }
                                 isActive={subActive}
+                                className={navItemClass}
                                 onClick={closeMobile}
                               >
                                 <span>{subItem.title}</span>
@@ -152,6 +157,7 @@ export default function AppSidebar({ isAdmin = false, user = null }: AppSidebarP
                       }
                       tooltip={item.title}
                       isActive={active}
+                      className={navItemClass}
                       onClick={closeMobile}
                     >
                       <Icon />

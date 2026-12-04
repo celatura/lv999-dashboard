@@ -63,6 +63,7 @@ export const columns: ColumnDef<DataTableFeatures, LedgerEntry>[] = [
         <span
           className={cn(
             'text-sm font-medium tabular-nums',
+            /* oxlint-disable-next-line shadcn/no-raw-colors -- 金额正负用通用语义色（绿涨红减），不随主题变化 */
             positive ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
           )}
         >
