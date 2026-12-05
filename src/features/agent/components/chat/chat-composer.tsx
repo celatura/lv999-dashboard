@@ -11,15 +11,10 @@ import {
   AttachmentTitle
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea
-} from '@/components/ui/input-group';
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from '@/components/ui/input-group';
 import { LoadingButton } from '@/components/ui/loading-button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icons } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import { ACCEPTED_ATTACHMENT_MIMES } from '../../constants/limits';
 import { imageThumbnailUrl } from '../../lib/asset-url';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from '../../api/types';
@@ -133,10 +128,11 @@ export function ChatComposer({
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={(event) => {
-              // 粘贴图片直接上传为附件（chatbot 同款交互）；纯文本粘贴不受影响
-              const images = Array.from(event.clipboardData.files).filter((file) =>
-                file.type.startsWith('image/')
-              );
+              // 粘贴图片直接上传为附件（chatbot 同款：从 items 取图）；纯文本粘贴不受影响
+              const images = Array.from(event.clipboardData.items)
+                .filter((item) => item.type.startsWith('image/'))
+                .map((item) => item.getAsFile())
+                .filter((file): file is File => file !== null);
               if (images.length > 0) {
                 event.preventDefault();
                 onAddFiles(images);
@@ -147,22 +143,23 @@ export function ChatComposer({
             className='max-h-[min(10rem,25dvh)] min-h-[3.25rem] resize-none px-3 py-3'
           />
           <InputGroupAddon align='block-end' className='flex-wrap gap-1 px-3 pt-0 pb-2'>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <InputGroupButton
-                    size='icon-sm'
-                    aria-label='上传图片'
-                    title={imageBlockedReason ?? '上传图片'}
-                    disabled={!canAddImages}
-                    onClick={() => fileInputRef.current?.click()}
-                  />
-                }
-              >
-                <Icons.media />
-              </TooltipTrigger>
-              <TooltipContent>{imageBlockedReason ?? '上传图片'}</TooltipContent>
-            </Tooltip>
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon-sm'
+              className={cn(
+                'rounded-lg border border-border/40 p-1 transition-colors',
+                canAddImages
+                  ? 'text-foreground hover:border-border hover:text-foreground'
+                  : 'text-muted-foreground/30 cursor-not-allowed'
+              )}
+              aria-label='添加附件'
+              title={imageBlockedReason ?? '添加附件'}
+              disabled={!canAddImages}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Icons.paperclip className='size-3.5' />
+            </Button>
             <ModelSelector
               value={model}
               onChange={onModelChange}
