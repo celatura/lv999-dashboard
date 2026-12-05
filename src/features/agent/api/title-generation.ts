@@ -10,7 +10,7 @@ const MAX_TITLE_PROMPT_LENGTH = 2000;
 const TITLE_TIMEOUT_MS = 8000;
 const TITLE_MAX_OUTPUT_TOKENS = 60;
 
-const TITLE_INSTRUCTIONS = `根据用户的创作需求生成一个简短的中文会话标题（4-12 个字），概括主题。
+const TITLE_INSTRUCTIONS = `根据用户的首条消息生成一个简短的中文会话标题（4-12 个字），概括主题。
 只输出标题本身：不要引号、书名号、序号、前缀或解释。`;
 
 /**

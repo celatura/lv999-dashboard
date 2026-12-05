@@ -6,7 +6,7 @@ import { listConversations } from '@/features/agent/api/service';
 import { ConversationSidebar } from '@/features/agent/components/conversations/conversation-sidebar';
 
 /**
- * Agent 创作工作台布局：左侧会话列表 + 右侧对话区。
+ * Agent 布局：左侧会话列表 + 右侧对话区。
  * 外壳是固定高度列且由 page-scroller 承担滚动，这里只需撑满剩余高度、内部各自滚动。
  */
 export default async function AgentWorkspaceLayout({ children }: { children: React.ReactNode }) {

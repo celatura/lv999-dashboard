@@ -46,7 +46,7 @@ export const navGroups: NavGroup[] = [
         items: []
       },
       {
-        title: 'Agent 创作',
+        title: 'Agent',
         url: '/dashboard/agent',
         icon: 'sparkles',
         shortcut: ['a', 'a'],

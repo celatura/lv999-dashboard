@@ -111,7 +111,7 @@ export function ChatComposer({
       ? `想基于《${referencedAssets[0].title.replace(/\s+/g, ' ').trim()}》${
           referencedAssets.length > 1 ? `等 ${referencedAssets.length} 个资产` : ''
         }做什么？`
-      : '描述你的创作需求…';
+      : '输入你的问题或需求…';
 
   // 「+」菜单里图片项的可用性与禁用原因（菜单里没有 title 提示，需内联说明）
   const atAttachmentLimit = attachments.length + uploadingCount >= MAX_ATTACHMENTS_PER_MESSAGE;
@@ -198,7 +198,7 @@ export function ChatComposer({
             </InputGroupAddon>
           )}
           <InputGroupTextarea
-            aria-label='创作需求'
+            aria-label='消息输入'
             value={value}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}

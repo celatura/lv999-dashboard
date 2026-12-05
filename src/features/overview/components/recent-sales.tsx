@@ -24,7 +24,7 @@ export function RecentCreations({ items }: RecentCreationsProps) {
       <CardContent>
         {items.length === 0 ? (
           <div className='text-muted-foreground py-10 text-center text-sm'>
-            还没有创作资产。去「Agent 创作」或「设计画布」产出第一个作品吧。
+            还没有创作资产。去「Agent」或「设计画布」产出第一个作品吧。
           </div>
         ) : (
           <div className='space-y-1'>

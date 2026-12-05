@@ -64,7 +64,7 @@ export function PieGraph({ kindCounts }: PieGraphProps) {
       <CardContent className='flex flex-1 items-center justify-center pb-0'>
         {chartData.length === 0 ? (
           <div className='text-muted-foreground flex aspect-square max-h-[300px] min-h-[250px] w-full items-center justify-center text-sm'>
-            还没有创作资产，先去 Agent 创作或设计画布产出作品吧。
+            还没有创作资产，先去 Agent 或设计画布产出作品吧。
           </div>
         ) : (
           <ChartContainer

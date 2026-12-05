@@ -6,7 +6,7 @@ This file provides essential information for AI coding agents working on this pr
 
 ## Project Overview
 
-**LV999** is an AI-native multimodal creation platform (Agent creation, design canvas, RAG knowledge base, and a unified asset library) built on top of a production-grade admin dashboard base. Tech stack:
+**LV999** is an AI-native multimodal creation platform (a general-purpose Agent for chat, coding and creation, design canvas, RAG knowledge base, and a unified asset library) built on top of a production-grade admin dashboard base. Tech stack:
 
 - **Framework**: Next.js 16 (App Router)
 - **Language**: TypeScript 7
@@ -83,7 +83,7 @@ The project follows a feature-based folder structure designed for scalability in
 │   ├── auth/              # Authentication routes (sign-in, sign-up, forgot/reset password)
 │   ├── dashboard/         # Dashboard routes
 │   │   ├── overview/      # Analytics (parallel routes @area_stats/@bar_stats/@pie_stats/@sales)
-│   │   ├── agent/         # Agent creation (conversations + [conversationId])
+│   │   ├── agent/         # Agent (conversations + [conversationId])
 │   │   ├── skills/        # Expert skills management
 │   │   ├── assets/        # My assets (assets table)
 │   │   ├── design/        # Design canvas (new + [id] editor)
@@ -106,7 +106,7 @@ The project follows a feature-based folder structure designed for scalability in
 │   └── ...
 │
 ├── features/              # Feature-based modules
-│   ├── agent/             # Agent creation (chat / skills / assets / generation)
+│   ├── agent/             # Agent (chat / skills / assets / generation)
 │   ├── design/            # Design canvas (Konva editor)
 │   ├── knowledge/         # RAG knowledge base (pgvector)
 │   ├── credits/           # Credits billing (accounts + ledger)
@@ -138,7 +138,7 @@ The project follows a feature-based folder structure designed for scalability in
     └── themes/            # Individual theme files
 
 /docs                      # Documentation
-│   ├── agent.md           # Agent creation module (architecture / data model / streaming)
+│   ├── agent.md           # Agent module (architecture / data model / streaming)
 │   ├── design-editor.md   # Design canvas editor
 │   ├── knowledge-base.md  # RAG knowledge base
 │   ├── credits.md         # Credits billing rules

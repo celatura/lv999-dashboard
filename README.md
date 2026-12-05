@@ -8,8 +8,8 @@
 
 ## 功能特性
 
-- **AI Agent 创作**：自然语言对话驱动的创作工作台，产出 Markdown / HTML 文本、文生图 / 图生图、文生视频 / 图生视频；流式输出可恢复（刷新自动重连、可停止）；消息可复制 Markdown 源码、重新生成最后一条。详见 [docs/agent.md](./docs/agent.md)，视频另见 [docs/video-generation.md](./docs/video-generation.md)
-- **技能系统（按需加载的专家工作流）**：Agent 按任务自动加载完整工作流，也可为单条消息指定技能；技能可声明工具边界，支持从模板一键新建。管理入口 `/dashboard/skills`
+- **AI Agent**：通用对话助手（聊天问答 / 编码 / 创作），产出 Markdown / HTML 文本、文生图 / 图生图、文生视频 / 图生视频，成果按需沉淀为资产；流式输出可恢复（刷新自动重连、可停止）；消息可复制 Markdown 源码、重新生成最后一条。详见 [docs/agent.md](./docs/agent.md)，视频另见 [docs/video-generation.md](./docs/video-generation.md)
+- **技能系统（按需加载的专家工作流）**：Agent 按任务自动加载完整工作流；技能可声明工具边界，支持从模板一键新建。管理入口 `/dashboard/skills`
 - **对话内资产引用**：从「我的资产」挑选资产随消息提交，让模型确定性拿到 assetId、无需再检索
 - **AI 原生设计画布**：Konva 画布摆放文字 / 图形 / 图片，画布内直接 AI 生图 / 改图，支持多选 / 复制粘贴 / 吸附对齐，导出 PNG 并沉淀为可再编辑资产。详见 [docs/design-editor.md](./docs/design-editor.md)
 - **RAG 知识库**：文本与上传文件（PDF / Office / Markdown）切分向量化存入 pgvector，Agent 按语义检索作答并标注来源；页面可预览切分片段、做检索测试。详见 [docs/knowledge-base.md](./docs/knowledge-base.md)
@@ -51,7 +51,7 @@
 | 路由 | 说明 |
 | --- | --- |
 | `/dashboard/overview` | 总览：统计卡片 + 图表（并行路由独立加载） |
-| `/dashboard/agent`（含 `[conversationId]`） | Agent 创作：新建会话、可恢复流式对话、工具调用与资产卡片 |
+| `/dashboard/agent`（含 `[conversationId]`） | Agent：新建会话、可恢复流式对话、工具调用与资产卡片 |
 | `/dashboard/skills` | 技能管理：专属技能 CRUD（可从模板一键新建） |
 | `/dashboard/assets` | 我的资产：筛选 / 搜索 / 预览 / 下载 / 删除 |
 | `/dashboard/design`（含 `[id]`） | 设计画布：新建空白画布 / 打开已存设计继续编辑 |
@@ -97,7 +97,7 @@ bun run dev
 | `OSS_REGION` / `OSS_BUCKET` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 阿里云 OSS（图片等二进制资产） |
 | `REDIS_URL` | Redis 连接串（流恢复 / 停止信号 / 限流，需 pub/sub） |
 
-后台页至少需 Better Auth 密钥 + `DATABASE_URL`；`DASHSCOPE_API_KEY` / OSS / `REDIS_URL` 仅创作能力（Agent 模块）需要。完整变量见 `env.example.txt`，认证配置见 [docs/auth.md](./docs/auth.md)。
+后台页至少需 Better Auth 密钥 + `DATABASE_URL`；`DASHSCOPE_API_KEY` / OSS / `REDIS_URL` 仅 Agent 模块等 AI 能力需要。完整变量见 `env.example.txt`，认证配置见 [docs/auth.md](./docs/auth.md)。
 
 ### 常用命令
 
@@ -131,7 +131,7 @@ src/
 
 - **Service 层**：每个 feature 的 `api/` 分四文件——`types.ts` 契约 / `service.ts` 服务端数据访问 / `queries.ts` / `mutations.ts`；客户端只经 `apiClient` 调 Route Handler，不直接引用 `service.ts`。
 - **数据获取**：TanStack Query SSR——服务端预取直连 `service.ts` + `HydrationBoundary` 注水，客户端 `useSuspenseQuery` 消费；表格分页 / 筛选用 nuqs 走 URL 状态，零 RSC 往返。详见 [AGENTS.md](./AGENTS.md)。
-- **AI Agent 创作**：自然语言 → AI SDK v7 `ToolLoopAgent` → 文本 / 图片 / 视频 / 设计统一沉淀为资产；流式可恢复、可跨实例停止。详见 [docs/agent.md](./docs/agent.md)。
+- **AI Agent**：自然语言 → AI SDK v7 `ToolLoopAgent` → 聊天问答 / 编码，以及文本 / 图片 / 视频 / 设计成果按需沉淀为资产；流式可恢复、可跨实例停止。详见 [docs/agent.md](./docs/agent.md)。
 - **设计画布**：Konva 纯客户端孤岛，文档为可序列化 JSON、作为 `kind='design'` 资产落库（不新增表）。详见 [docs/design-editor.md](./docs/design-editor.md)。
 - **RAG 知识库**：文本 / 文件 → 切分 → 百炼 embedding → pgvector（HNSW），Agent 语义检索并标注来源。详见 [docs/knowledge-base.md](./docs/knowledge-base.md)。
 - **Credits 成本管控**：调用部署者真实 API Key，新用户默认 0 分；付费入口先预留额度（不足 402）、按真实 usage 结算，超额由平台承担。详见 [docs/credits.md](./docs/credits.md)。

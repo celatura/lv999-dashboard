@@ -5,7 +5,7 @@ import type { AgentChatMessage } from '@/features/agent/api/types';
 import { ChatWindow } from '@/features/agent/components/chat/chat-window';
 
 export const metadata = {
-  title: 'Dashboard: Agent 创作'
+  title: 'Dashboard: Agent'
 };
 
 type PageProps = {

@@ -16,7 +16,7 @@ import { vector1024 } from './vector';
 import type { AgentToolName, SkillExample } from '../../features/agent/constants/skills';
 
 /**
- * Agent 创作模块数据表
+ * Agent 模块数据表
  *
  * - conversations: 会话（含模型选择；技能不落会话列，由模型按需自动发现）
  * - messages: 会话消息（parts 与 AI SDK 的 UIMessage.parts 结构对齐，原样存储）

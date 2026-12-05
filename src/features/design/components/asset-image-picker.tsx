@@ -125,7 +125,7 @@ export function AssetImagePicker({ open, onOpenChange }: AssetImagePickerProps) 
               </div>
             ) : assets.length === 0 ? (
               <div className='text-muted-foreground py-12 text-center text-sm'>
-                还没有图片资产。可上传本地图片，或在「Agent 创作」中生成。
+                还没有图片资产。可上传本地图片，或在「Agent」中生成。
               </div>
             ) : (
               <ul className='grid grid-cols-3 gap-3 sm:grid-cols-4'>

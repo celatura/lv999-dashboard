@@ -15,6 +15,18 @@ import { assetsQueryOptions } from '../../api/queries';
 
 const EXAMPLES = [
   {
+    label: '聊聊',
+    description: '解释概念、梳理思路、答疑解惑',
+    prompt: '简单解释一下 RAG 是什么，它和微调有什么区别',
+    icon: Icons.chat
+  },
+  {
+    label: '写代码',
+    description: '做一个可直接运行的小工具',
+    prompt: '做一个番茄钟的 HTML 单页小工具，风格简洁，做好后保存为资产',
+    icon: Icons.code
+  },
+  {
     label: '写内容',
     description: '为咖啡品牌写几句宣传语',
     prompt: '为一个精品咖啡品牌写 3 版 slogan，每版保存为一个 Markdown 资产',
@@ -58,8 +70,10 @@ export function ChatEmptyState({ onPick }: { onPick: (text: string) => void }) {
         <EmptyMedia variant='icon' className='size-10 rounded-xl'>
           <Icons.sparkles className='size-5' />
         </EmptyMedia>
-        <EmptyTitle className='text-xl font-semibold tracking-tight'>Agent 创作工作台</EmptyTitle>
-        <EmptyDescription>用一句话，创作内容、图片、视频或可编辑的设计。</EmptyDescription>
+        <EmptyTitle className='text-xl font-semibold tracking-tight'>LV999 助手</EmptyTitle>
+        <EmptyDescription>
+          可以聊天问答、编写代码，也能创作内容、图片、视频或可编辑的设计。
+        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className='max-w-3xl items-stretch gap-3'>
         <div className='grid w-full grid-cols-2 overflow-hidden rounded-xl border'>
@@ -71,7 +85,7 @@ export function ChatEmptyState({ onPick }: { onPick: (text: string) => void }) {
               className={cn(
                 'bg-card hover:bg-muted/70 focus-visible:ring-ring relative flex min-w-0 items-start gap-3 p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none',
                 index % 2 === 0 && 'border-r',
-                index < 2 && 'border-b'
+                index < EXAMPLES.length - 2 && 'border-b'
               )}
             >
               <span className='bg-muted text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg'>

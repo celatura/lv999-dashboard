@@ -2,7 +2,7 @@ import { NEW_CHAT_KEY } from '@/features/agent/constants/conversation';
 import { ChatWindow } from '@/features/agent/components/chat/chat-window';
 
 export const metadata = {
-  title: 'Dashboard: Agent 创作'
+  title: 'Dashboard: Agent'
 };
 
 export default function AgentPage() {
