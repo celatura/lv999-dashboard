@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import {
   Empty,
   EmptyContent,
@@ -11,7 +10,6 @@ import {
 } from '@/components/ui/empty';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
-import { assetsQueryOptions } from '../../api/queries';
 
 const EXAMPLES = [
   {
@@ -53,17 +51,7 @@ const EXAMPLES = [
   }
 ] as const;
 
-/** 复用示例：仅在资产库非空时展示，避免新用户首 run 点进「空库」的挫败体验 */
-const REUSE_EXAMPLE = '看看我的资产库里有哪些作品，挑一个继续创作';
-
 export function ChatEmptyState({ onPick }: { onPick: (text: string) => void }) {
-  // 只取 total 判断库是否为空；与资产页/引用选择器共用 assets 缓存域，产出资产后自动失效刷新
-  const { data } = useQuery({
-    ...assetsQueryOptions({ page: 1, limit: 1 }),
-    staleTime: 60_000
-  });
-  const hasAssets = (data?.total ?? 0) > 0;
-
   return (
     <Empty className='border-none p-0'>
       <EmptyHeader className='max-w-md'>
@@ -98,15 +86,6 @@ export function ChatEmptyState({ onPick }: { onPick: (text: string) => void }) {
             </button>
           ))}
         </div>
-        {hasAssets && (
-          <button
-            type='button'
-            onClick={() => onPick(REUSE_EXAMPLE)}
-            className='text-muted-foreground hover:text-foreground focus-visible:ring-ring self-center rounded-md px-2 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none'
-          >
-            从已有作品继续创作
-          </button>
-        )}
       </EmptyContent>
     </Empty>
   );

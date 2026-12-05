@@ -1,6 +1,5 @@
 import { tool, type InferUITools, type UIMessage } from 'ai';
 import { z } from 'zod';
-import { ASSET_KIND_VALUES } from '../constants/asset-kinds';
 import { ASPECT_KEYS } from '../constants/image-models';
 import { VIDEO_ASPECT_KEYS } from '../constants/video-models';
 
@@ -18,7 +17,7 @@ import { VIDEO_ASPECT_KEYS } from '../constants/video-models';
  */
 
 // ---------------------------------------------------------------------------
-// createAsset / editAsset（文本资产）
+// createAsset（文本资产）
 // ---------------------------------------------------------------------------
 
 export const CREATE_ASSET_DESCRIPTION =
@@ -30,28 +29,7 @@ export const createAssetInputSchema = z.object({
   content: z.string().min(1).describe('资产完整内容')
 });
 
-export const EDIT_ASSET_DESCRIPTION =
-  '对已有文本资产（markdown / html）做精确的局部编辑：按 old_string → new_string 原文替换，assetId 保持不变。小改（改标题、换措辞、调段落、删片段）优先用本工具，不要整篇重写；整篇改写或扩展成新作品时才用 createAsset。old_string 必须与正文逐字一致（含空格换行），默认要求唯一命中，多处相同文本用 replace_all。';
-
-export const editAssetInputSchema = z.object({
-  assetId: z
-    .uuid()
-    .describe(
-      '要编辑的文本资产 id（markdown / html；来自 readAsset / findAssets 结果、上文工具返回值或消息中的 [引用资产] 块）'
-    ),
-  old_string: z
-    .string()
-    .min(1)
-    .describe('要替换的原文片段：逐字复制（含空格与换行），带 3-5 行前后文确保唯一命中'),
-  new_string: z.string().describe('替换后的文本（空字符串 = 删除该片段）'),
-  replace_all: z
-    .boolean()
-    .optional()
-    .describe('替换全部命中（默认 false；false 时 old_string 必须在正文中恰好出现一次）'),
-  title: z.string().min(1).max(100).optional().describe('可选：编辑后的新资产标题')
-});
-
-/** createAsset / editAsset 的输出（结构对齐，渲染层复用同一资产卡片） */
+/** createAsset 的输出（渲染层资产卡片） */
 export const textAssetOutputSchema = z.object({
   assetId: z.uuid(),
   title: z.string(),
@@ -80,13 +58,13 @@ export const createImageAssetInputSchema = z.object({
 });
 
 export const EDIT_IMAGE_ASSET_DESCRIPTION =
-  '在已有图片资产的基础上按用户要求进行图像编辑（图生图），产出新的图片资产。sourceAssetId 必须是真实存在的图片资产 id：来自上文 createImageAsset / editImageAsset 的返回值、findAssets 的检索结果，或用户消息中 [引用资产] 块给出的 id；instruction 描述修改要求（如"背景换成夜晚""改成水墨淡彩风格"）；title 反映修改后的结果。';
+  '在已有图片资产的基础上按用户要求进行图像编辑（图生图），产出新的图片资产。sourceAssetId 必须是真实存在的图片资产 id，且只能来自本会话上文 createImageAsset / editImageAsset 的返回值；用户要改的是历史会话之外的作品时，引导其到「我的资产」页使用「继续修改」。instruction 描述修改要求（如"背景换成夜晚""改成水墨淡彩风格"）；title 反映修改后的结果。';
 
 export const editImageAssetInputSchema = z.object({
   sourceAssetId: z
     .uuid()
     .describe(
-      '被修改的源图片资产 id（来自上文 createImageAsset / editImageAsset 返回值、findAssets 结果或消息中的 [引用资产] 块）'
+      '被修改的源图片资产 id（只能来自本会话上文 createImageAsset / editImageAsset 的返回值）'
     ),
   title: z.string().min(1).max(100).describe('修改后新资产的标题'),
   instruction: z
@@ -140,13 +118,13 @@ export const createVideoAssetInputSchema = z.object({
 });
 
 export const CREATE_VIDEO_FROM_IMAGE_ASSET_DESCRIPTION =
-  '在已有图片资产的基础上生成动态视频（图生视频），产出新的视频资产。sourceAssetId 必须是真实存在的图片资产 id（来自上文 createImageAsset / findAssets / [引用资产] 块）；prompt 描述希望的画面动作与镜头运动（如“镜头缓慢推进，花瓣随风飘落”）；title 反映结果。视频生成通常需要 1-5 分钟，调用前先告知用户等待。';
+  '在已有图片资产的基础上生成动态视频（图生视频），产出新的视频资产。sourceAssetId 必须是真实存在的图片资产 id，且只能来自本会话上文 createImageAsset / editImageAsset 的返回值（历史会话的图片无法直接引用，请用户重新上传或重新生成）；prompt 描述希望的画面动作与镜头运动（如“镜头缓慢推进，花瓣随风飘落”）；title 反映结果。视频生成通常需要 1-5 分钟，调用前先告知用户等待。';
 
 export const createVideoFromImageAssetInputSchema = z.object({
   sourceAssetId: z
     .uuid()
     .describe(
-      '作为首帧的源图片资产 id（来自上文 createImageAsset / findAssets 结果或消息中的 [引用资产] 块）'
+      '作为首帧的源图片资产 id（只能来自本会话上文 createImageAsset / editImageAsset 的返回值）'
     ),
   title: z.string().min(1).max(100).describe('新视频资产的标题'),
   prompt: z
@@ -168,75 +146,11 @@ export const videoAssetOutputSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// 资产检索 / 读取
-// ---------------------------------------------------------------------------
-
-export const FIND_ASSETS_DESCRIPTION =
-  '检索当前用户的资产库（「我的资产」），按标题关键词与类型查找可复用的已有作品，返回候选的元信息（assetId / title / kind / createdAt），不返回正文与图片。当用户提到"我之前那张""这篇文案""上次的封面"等指向已有作品时，先用它确认 assetId：文本资产接着用 readAsset 取正文，图片资产接着用 editImageAsset 修改。消息中已有 [引用资产] 块时不需要调用本工具。';
-
-export const findAssetsInputSchema = z.object({
-  query: z
-    .string()
-    .max(100)
-    .optional()
-    .describe('标题关键词（模糊匹配），如"秋天""开学文案"；不确定时可省略以列出最近资产'),
-  kind: z
-    .enum(ASSET_KIND_VALUES)
-    .optional()
-    .describe('限定资产类型：markdown / html / image / design / video；不确定时可省略'),
-  limit: z.int().min(1).max(20).optional().describe('返回条数上限，默认 8')
-});
-
-const assetSearchHitSchema = z.object({
-  assetId: z.uuid(),
-  title: z.string(),
-  kind: z.enum(ASSET_KIND_VALUES),
-  createdAt: z.string()
-});
-
-export const findAssetsOutputSchema = z.object({
-  assets: z.array(assetSearchHitSchema)
-});
-
-export const READ_ASSET_DESCRIPTION =
-  '读取指定资产的可用内容，用于"基于它再创作"（改写、扩展、总结、写配套文案等）。markdown / html 返回正文 content；image / video 返回其生成提示词 prompt（不返回图像/视频本身，要改图请用 editImageAsset）；design 为结构化数据，不支持读取正文。assetId 必须来自 findAssets 结果、上文工具返回值或消息中的 [引用资产] 块。';
-
-export const readAssetInputSchema = z.object({
-  assetId: z.uuid().describe('要读取的资产 id（必须归属当前用户）')
-});
-
-export const readAssetOutputSchema = z.union([
-  z.object({
-    kind: z.enum(['markdown', 'html']),
-    title: z.string(),
-    content: z.string(),
-    hint: z.string()
-  }),
-  z.object({
-    kind: z.literal('image'),
-    title: z.string(),
-    prompt: z.string(),
-    hint: z.string()
-  }),
-  z.object({
-    kind: z.literal('video'),
-    title: z.string(),
-    prompt: z.string(),
-    hint: z.string()
-  }),
-  z.object({
-    kind: z.literal('design'),
-    title: z.string(),
-    hint: z.string()
-  })
-]);
-
-// ---------------------------------------------------------------------------
 // knowledgeSearch（RAG）
 // ---------------------------------------------------------------------------
 
 export const KNOWLEDGE_SEARCH_DESCRIPTION =
-  '在用户的知识库（RAG）中按内容语义检索资料片段，返回 results: [{ documentId, documentTitle, chunkIndex, content, score }]（score 为相似度，越大越相关）。当用户说"我知识库里…""根据我的资料/笔记""基于我沉淀的文档写一版"，或问题需要引用用户自有资料才能作答时使用。只依据返回片段作答并用 documentTitle 标注来源；results 为空表示知识库中没有相关资料，应如实告知。与 findAssets 的区别：findAssets 按标题关键词找"作品"（用于复用/改写）；knowledgeSearch 按语义找"资料"（用于问答/综述）。';
+  '在用户的知识库（RAG）中按内容语义检索资料片段，返回 results: [{ documentId, documentTitle, chunkIndex, content, score }]（score 为相似度，越大越相关）。当用户说"我知识库里…""根据我的资料/笔记""基于我沉淀的文档写一版"，或问题需要引用用户自有资料才能作答时使用。只依据返回片段作答并用 documentTitle 标注来源；results 为空表示知识库中没有相关资料，应如实告知。';
 
 export const knowledgeSearchInputSchema = z.object({
   query: z
@@ -324,11 +238,6 @@ export const agentToolContracts = {
     inputSchema: createAssetInputSchema,
     outputSchema: textAssetOutputSchema
   }),
-  editAsset: tool({
-    description: EDIT_ASSET_DESCRIPTION,
-    inputSchema: editAssetInputSchema,
-    outputSchema: textAssetOutputSchema
-  }),
   createImageAsset: tool({
     description: CREATE_IMAGE_ASSET_DESCRIPTION,
     inputSchema: createImageAssetInputSchema,
@@ -348,16 +257,6 @@ export const agentToolContracts = {
     description: CREATE_VIDEO_FROM_IMAGE_ASSET_DESCRIPTION,
     inputSchema: createVideoFromImageAssetInputSchema,
     outputSchema: videoAssetOutputSchema
-  }),
-  findAssets: tool({
-    description: FIND_ASSETS_DESCRIPTION,
-    inputSchema: findAssetsInputSchema,
-    outputSchema: findAssetsOutputSchema
-  }),
-  readAsset: tool({
-    description: READ_ASSET_DESCRIPTION,
-    inputSchema: readAssetInputSchema,
-    outputSchema: readAssetOutputSchema
   }),
   knowledgeSearch: tool({
     description: KNOWLEDGE_SEARCH_DESCRIPTION,

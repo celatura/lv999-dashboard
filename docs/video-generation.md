@@ -100,7 +100,7 @@ result = await generateVideo({
 | `createVideoFromImageAsset` | `sourceAssetId` / `title` / `prompt` / `aspect?` / `duration?` | 图生视频：限流 → 校验源图（归属/`kind='image'`/`storageKey`/≤10MB）→ 签名 URL（TTL 900s）作首帧 → I2V → 入库（`sourceAssetId` 血缘）|
 
 - **限流在工具内执行**（scope `video`，5 次/分）：MVP 视频仅走流式 chat 路由，**无法返回 HTTP 429**，改为 `execute` 入口 `checkRateLimit` 命中即抛中文错误（「视频生成过于频繁…」），由对话内视频卡片展示。
-- `readAsset` 扩展：video 返回其生成 prompt（视频像素不进上下文；暂不支持在视频基础上直接编辑）。
+- **源图来源**：I2V 的 `sourceAssetId` 来自本会话上文 `createImageAsset` / `editImageAsset` 的返回值。
 - **指令更新**（`AGENT_INSTRUCTIONS` 第 11 条）：何时用视频、耗时提示（1-5 分钟，调用前告知用户、不重复调用）、prompt 自包含（主体/动作/场景/氛围/镜头运动）、参数选择（默认 16:9 / 5s，竖版 9:16）、I2V 用 `createVideoFromImageAsset`、成本约束（一次对话不生成多个视频）、失败处理（不重试超过 1 次）。
 
 ---

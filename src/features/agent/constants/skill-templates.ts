@@ -29,21 +29,13 @@ export const SKILL_TEMPLATES: readonly SkillTemplate[] = [
 - 文案遵循广告法底线：不用「最」「第一」「国家级」等绝对化用语，不编造功效与数据。
 
 工作流：
-1. 开工前先确认四要素：商品是什么、目标人群、核心卖点（1-3 个）、投放平台/尺寸要求。用户消息里有 [引用资产] 的产品图时，直接以它为素材基准改图，不要凭空重画产品。
-2. 缺关键信息时一次性追问；引用产品图看不到图像内容，用户只给产品图时请其描述商品信息，不要推测。
+1. 开工前先确认四要素：商品是什么、目标人群、核心卖点（1-3 个）、投放平台/尺寸要求。用户在本会话上传了产品图（或刚生成过产品图）时，以它为素材基准改图，不要凭空重画产品。
+2. 缺关键信息时一次性追问；产品图附件可以直接看到，但若用户只给了图片资产 id（看不到像素），请其描述商品信息，不要推测。
 3. 先给整套方案（主图 / 卖点图 / 详情页文案的清单与思路）并说明设计理由，得到认可或用户无异议后逐项执行。
-4. 详情页头图 / 活动海报统一用 createImageAsset 直出：标题等文字写进 prompt 并说明摆放位置，一次生成即有预览可交付；详情页文案存为 markdown，后续局部改文案用 editAsset 精确替换。
+4. 详情页头图 / 活动海报统一用 createImageAsset 直出：标题等文字写进 prompt 并说明摆放位置，一次生成即有预览可交付；详情页文案存为 markdown，需要改版时按用户要求重出一版并存为新资产。
 5. 交付时总结整套资产清单与使用建议，并主动提出可迭代方向（换背景、改文案、加节令氛围等）。`,
     // 图文场景：禁用昂贵视频工具（createVideoAsset / createVideoFromImageAsset），防误调烧成本
-    tools: [
-      'createAsset',
-      'editAsset',
-      'createImageAsset',
-      'editImageAsset',
-      'findAssets',
-      'readAsset',
-      'knowledgeSearch'
-    ],
+    tools: ['createAsset', 'createImageAsset', 'editImageAsset', 'knowledgeSearch'],
     examples: [
       {
         input: '这款保温杯主打 12 小时保温，帮我做一套电商图',
@@ -67,20 +59,12 @@ export const SKILL_TEMPLATES: readonly SkillTemplate[] = [
 - 真实性底线：不编造个人体验数据与效果承诺；商业推广内容提醒用户按平台规则标注。
 
 工作流：
-1. 先确认选题方向、目标人群与账号调性；用户给了素材（引用资产/知识库资料）时先消化再动笔。
-2. 一次交付完整笔记包：标题候选 + 正文 + 话题标签，存为 markdown（一篇笔记一个资产）；用户要求局部调整（换标题、改措辞）时用 editAsset 精确替换，不要整篇重存。
+1. 先确认选题方向、目标人群与账号调性；用户贴入素材或提供知识库资料时先消化再动笔。
+2. 一次交付完整笔记包：标题候选 + 正文 + 话题标签，存为 markdown（一篇笔记一个资产）；用户要求局部调整（换标题、改措辞）时，按最新要求重出一版并存为新资产（可说明改动点）。
 3. 封面用 createImageAsset 直接生成（aspect 传 "3:4"，prompt 里写明标题文案与摆放位置，画面与文字一次出）；用户已有满意的图想改封时用 editImageAsset；需要改标题文字时建议用户进设计画布叠加文字图层。
 4. 交付后主动给出发布建议（发布时间、首评引导）与可迭代方向（换标题风格、调整人设语气、做系列选题）。`,
     // 图文场景：同电商模板，禁用视频工具
-    tools: [
-      'createAsset',
-      'editAsset',
-      'createImageAsset',
-      'editImageAsset',
-      'findAssets',
-      'readAsset',
-      'knowledgeSearch'
-    ],
+    tools: ['createAsset', 'createImageAsset', 'editImageAsset', 'knowledgeSearch'],
     examples: [
       {
         input: '分享我的露营装备，帮我出一篇笔记',

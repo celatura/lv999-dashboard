@@ -1,6 +1,6 @@
 # RAG 知识库
 
-LV999 Dashboard 的检索增强模块：把用户沉淀的文本知识切分、向量化存入 pgvector，Agent 在对话中按**语义**检索相关片段来作答/创作并标注来源。是「复用资产库」（`findAssets`/`readAsset` 按标题）的语义级升级（按内容含义检索）。
+LV999 Dashboard 的检索增强模块：把用户沉淀的文本知识切分、向量化存入 pgvector，Agent 在对话中按**语义**检索相关片段来作答/创作并标注来源。与「我的资产」互补：资产库存作品（供页面管理与下载），知识库存资料（供对话按内容检索）。
 
 > 向量存 **pgvector**（阿里云 RDS PostgreSQL）；embedding 走**百炼 `text-embedding-v4`**（`@ai-sdk/alibaba` 原生 embedding 端点）——检索/向量化链路零新增 npm 依赖、零新增外部服务、零新增环境变量（复用 `DASHSCOPE_API_KEY`）。
 > **文件上传来源**（`source='file'`）另引入 [`@firecrawl/anydoc`](https://github.com/firecrawl/anydoc) v0.2.4（MIT，napi 原生模块）把 PDF/Office 等文档解析为结构化 Markdown，见 §4.1。
@@ -65,9 +65,9 @@ CREATE INDEX IF NOT EXISTS knowledge_chunks_embedding_idx
 ## 5. 检索 + Agent 集成
 
 - [`search.ts`](../src/features/knowledge/lib/search.ts) `searchKnowledgeByText`：`embedQuery` → `searchKnowledge`（[`service.ts`](../src/features/knowledge/api/service.ts)）用 `embedding <=> queryVec::vector` cosine 距离升序取 topK，**仅检索 `status='ready'` 的片段**，`score = 1 - 距离`；再按 `SEARCH_MIN_SCORE=0.45` 过滤低相关片段（避免噪声污染上下文、诱导"强行引用"；阈值经真实语料标定，见 `constants/knowledge.ts`）。
-- Agent 工具 [`agent.ts`](../src/features/agent/api/agent.ts) `knowledgeSearch`（与 `findAssets`/`readAsset` 并列，同时登记进 `agentValidationTools` 与 `buildAgent.tools`）：输入 `{ query, topK?(1..8 默认 5) }`，返回 `results: [{ documentId, documentTitle, chunkIndex, content, score }]`；空结果提示"知识库中未找到相关资料，不要编造"。
+- Agent 工具 [`agent.ts`](../src/features/agent/api/agent.ts) `knowledgeSearch`（与其余业务工具并列，同时登记进 `agentValidationTools` 与 `buildAgent.tools`）：输入 `{ query, topK?(1..8 默认 5) }`，返回 `results: [{ documentId, documentTitle, chunkIndex, content, score }]`；空结果提示"知识库中未找到相关资料，不要编造"。
 - **检索测试（调试台面板）**：知识库页「检索测试」→ `POST /api/agent/knowledge/search` → 复用同一 `searchKnowledgeByText`（同一 `embedQuery` + 同 `SEARCH_MIN_SCORE` 过滤 + 同 topK 上限），保证「测试所见 = 对话所得」；零计费（`embedQuery` 已豁免，见 [docs/credits.md](./credits.md)）。
-- 指令区分：`findAssets` 按**标题**找「作品」（复用/改写）；`knowledgeSearch` 按**语义**找「资料」（问答/综述）。
+- 指令区分：`knowledgeSearch` 按**语义**找「资料」（问答/综述）。
 
 ---
 

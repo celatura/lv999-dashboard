@@ -8,10 +8,8 @@ import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Button } from '@/components/ui/button';
 import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { getAssetKindMeta } from '../../constants/kinds';
 import type { AgentChatMessage } from '../../api/types';
 import { imageThumbnailUrl } from '../../lib/asset-url';
-import { parseAssetReferenceBlock, type ParsedAssetReference } from '../../lib/asset-reference';
 import { STREAMDOWN_PLUGINS } from '../../lib/streamdown-plugins';
 import { CopyButton } from '../copy-button';
 import { AskUserPart } from './ask-user-part';
@@ -76,24 +74,11 @@ export const MessageItem = memo(function MessageItem({
             </div>
           )}
           {message.parts.map((part, index) => {
-            if (part.type !== 'text') return null;
-            // 发送时注入的 [引用资产] 块渲染为 chip（不把 uuid 噪音抛给用户）
-            const { references, text } = parseAssetReferenceBlock(part.text);
+            if (part.type !== 'text' || !part.text.trim()) return null;
             return (
-              <div key={index} className='flex flex-col items-end gap-1.5'>
-                {references.length > 0 && (
-                  <ul className='flex flex-wrap justify-end gap-1.5' aria-label='引用的资产'>
-                    {references.map((reference) => (
-                      <ReferenceChip key={reference.id} reference={reference} />
-                    ))}
-                  </ul>
-                )}
-                {text.trim() && (
-                  <Bubble variant='secondary' align='end'>
-                    <BubbleContent className='whitespace-pre-wrap'>{text}</BubbleContent>
-                  </Bubble>
-                )}
-              </div>
+              <Bubble key={index} variant='secondary' align='end'>
+                <BubbleContent className='whitespace-pre-wrap'>{part.text}</BubbleContent>
+              </Bubble>
             );
           })}
         </MessageContent>
@@ -162,15 +147,8 @@ export const MessageItem = memo(function MessageItem({
           if (part.type === 'tool-askUser') {
             return <AskUserPart key={part.toolCallId} part={part} />;
           }
-          if (part.type === 'tool-createAsset' || part.type === 'tool-editAsset') {
-            return (
-              <ToolAssetPart
-                key={part.toolCallId}
-                part={part}
-                active={isActive}
-                mode={part.type === 'tool-editAsset' ? 'edit' : 'create'}
-              />
-            );
+          if (part.type === 'tool-createAsset') {
+            return <ToolAssetPart key={part.toolCallId} part={part} active={isActive} />;
           }
           if (part.type === 'tool-createImageAsset' || part.type === 'tool-editImageAsset') {
             return (
@@ -226,15 +204,3 @@ export const MessageItem = memo(function MessageItem({
     </Message>
   );
 });
-
-/** 已发送消息里的引用项：只展示类型图标 + 标题（id 仅模型需要） */
-function ReferenceChip({ reference }: { reference: ParsedAssetReference }) {
-  const { label, icon: KindIcon } = getAssetKindMeta(reference.kind);
-  return (
-    <li className='bg-muted text-muted-foreground flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs'>
-      <KindIcon className='size-3.5 shrink-0' />
-      <span className='text-foreground truncate'>{reference.title}</span>
-      <span className='shrink-0'>{label}</span>
-    </li>
-  );
-}

@@ -60,7 +60,7 @@ export type AgentChatMessage = UIMessage<AgentMessageMetadata, AgentDataParts, A
 /** 单条消息的 part（含具体工具 part 的输入 / 输出类型） */
 export type AgentMessagePart = AgentChatMessage['parts'][number];
 
-/** 按模型可见工具名取对应 part 类型（可传联合，如 'createAsset' | 'editAsset'） */
+/** 按模型可见工具名取对应 part 类型（可传联合，如 'createAsset' | 'createImageAsset'） */
 export type AgentToolPart<NAME extends keyof AgentChatTools> = Extract<
   AgentMessagePart,
   { type: `tool-${NAME}` }
@@ -151,24 +151,6 @@ export interface AssetsResponse {
   total: number;
   page: number;
   limit: number;
-}
-
-/** Agent 工具检索资产库的过滤条件（findAssets） */
-export interface AssetSearchFilters {
-  /** 标题模糊关键词（可空） */
-  query?: string;
-  /** 限定资产类型（可空） */
-  kind?: AssetKind;
-  /** 返回条数上限（1..20，默认 8） */
-  limit?: number;
-}
-
-/** 检索命中项：仅元信息，不含正文与签名 URL（供模型引用，避免体积膨胀与越权外泄） */
-export interface AssetSearchHit {
-  assetId: string;
-  title: string;
-  kind: AssetKind;
-  createdAt: string;
 }
 
 export interface CreateConversationPayload {

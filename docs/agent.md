@@ -11,7 +11,7 @@ LV999 的通用对话 Agent（聊天问答 / 编码 / 创作）：在后台骨�
 
 - **入口**：`/dashboard/agent`（新建会话）与 `/dashboard/agent/[conversationId]`（会话页）；产出在 `/dashboard/assets`（我的资产）统一管理。
 - **编排**：AI SDK v7 `ToolLoopAgent`，每请求无状态构建，上下文经闭包注入工具。
-- **工具**：文本创作 / 图片 / 视频 / 资产复用 / 知识库检索 / 技能加载 / 澄清提问共 11 个，完整契约见 §5。
+- **工具**：文本创作 / 图片 / 视频 / 知识库检索 / 技能加载 / 澄清提问共 8 个，完整契约见 §5。
 - **流式**：`resumable-stream` 可恢复 SSE，刷新 / 切回自动重连；停止走专用端点（跨实例真取消）。
 - **持久化**：Drizzle ORM + PostgreSQL，三张表 `conversations` / `messages` / `assets`；图片 / 视频二进制存 OSS，库里只存 `storageKey`。
 - **计费**：对话 / 生图 / 生视频 / 知识库摄取均在上游调用前原子预留 Credits，按实际结果结算；管理员可经 `/dashboard/admin/users` 发放 / 设定可用额度（仅 `ADMIN_USER_IDS` 白名单）；详见 [docs/credits.md](./credits.md)。
@@ -38,7 +38,7 @@ src/features/agent/
 │   ├── skills.ts / skill-templates.ts # 技能引擎（目录 / 引用解析 / 工具边界）/「从模板新建」预填
 │   ├── kinds.ts / asset-kinds.ts      # 资产类型展示元数据 / 枚举值（避免 contracts ↔ types 循环）
 │   └── conversation.ts / embedding.ts / limits.ts     # 标题生成 / RAG embedding 配置 / 请求体上限
-└── lib/                               # 前端辅助（首条消息交接、资产引用块组装/解析）
+└── lib/                               # 前端辅助（首条消息交接、草稿恢复、附件上传）
 
 src/app/api/agent/          # Route Handlers（REST / SSE）
 src/lib/db/                 # Drizzle schema.ts 与 getDb()
@@ -61,7 +61,7 @@ Drizzle schema 定义于 [`src/lib/db/schema.ts`](../src/lib/db/schema.ts)，共
 | --- | --- | --- |
 | `id` | uuid PK | 默认随机生成 |
 | `userId` | text | Better Auth user id |
-| `title` | text | 会话标题（首条消息经 LLM 并行生成，失败回退截断；见 §4.8） |
+| `title` | text | 会话标题（首条消息经 LLM 并行生成，失败回退截断；见 §4.7） |
 | `model` | text | 会话级模型选择，默认 `deepseek-flash` |
 | `activeStreamId` | text \| null | 正在进行的可恢复流 id；无活跃流时为 null |
 | `createdAt` / `updatedAt` | timestamptz | |
@@ -137,25 +137,7 @@ Drizzle schema 定义于 [`src/lib/db/schema.ts`](../src/lib/db/schema.ts)，共
 
 `service.ts` 的 `syncConversationMessages` 采用「按所有权更新」：仅对本轮新产生的消息（`finalMessages` 超出 `originalMessages` 的尾部）执行冲突更新，其余旧消息一律 `onConflictDoNothing`，避免用陈旧视图覆盖服务端较新版本。`deleteTrailingMessages` 在新请求开始阶段删除目标消息之后的所有消息（被取代的失败/半截回答，或编辑点之后的旧内容）。
 
-### 4.5 资产引用（`[引用资产]` 机器可读块）
-
-用户在输入区点「引用资产」按钮（[`asset-reference-picker.tsx`](../src/features/agent/components/chat/asset-reference-picker.tsx)）从「我的资产」挑选若干资产，输入区上方展示为可移除 chip；提交时 [`buildAssetReferenceText`](../src/features/agent/lib/asset-reference.ts) 在用户原文前拼接机器可读块：
-
-```
-[引用资产]
-- 《产品主图》 kind=image id=<uuid>
-- 《秋日文案》 kind=markdown id=<uuid>
-
-<用户原文>
-```
-
-- **为什么**：让模型**确定性地**拿到 assetId，无需再调 `findAssets` 检索（指令第 5 条明确「消息中出现 [引用资产] 块时，直接使用块内给出的 id」）。
-- **仍是普通 text 消息**：不改流式协议、不影响 `validateUIMessages`。
-- **图片能力边界**：引用只传图片资产 id，不会把像素送给对话模型；`readAsset` 仅返回可能为空的生成提示词。图片仍可由图片编辑或图生视频工具使用，但模型不能据此声称看见或识别了图片；用户需用文字描述关键信息，或改用**图片附件**上传（§4.9，多模态模型可直接看到像素）。
-- **解析**：[`parseAssetReferenceBlock`](../src/features/agent/lib/asset-reference.ts) 在气泡渲染与会话自动标题时剥离引用块只留用户原文（标题不应带机器可读块）。
-- **标题归一**：标题内的换行 / 连续空白归一为单空格，避免破坏逐行解析。
-
-### 4.6 消息操作栏（复制 / 重新生成）
+### 4.5 消息操作栏（复制 / 重新生成）
 
 assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操作栏承载两个动作：
 
@@ -164,35 +146,35 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 - **流式禁用**：`isActive` 时两按钮禁用（内容未完整 / 防并发重roll）。
 - **memo 纪律**：[`message-item.tsx`](../src/features/agent/components/chat/message-item.tsx) 是 memo 化的（Streamdown 解析贵）；新增 props 仅稳定回调 + 布尔（`isLastAssistant`）；**不传 `isGenerating`**（每轮生成翻转两次会击穿 memo、重渲染全部历史）——流式只发生在末尾，`isActive` 已等价覆盖禁用语义。
 
-### 4.7 会话设置、列表与限制
+### 4.6 会话设置、列表与限制
 
 - 新会话空态示例点击只填入输入框、不自动发送；空态从顶部显示，已有消息则保持末条消息锚点与自动滚动。
 - 模型切换等待服务端保存后才更新显示，期间暂停发送（保存 / 读取各 10s 超时）；保存失败时重新读取权威设置，无法读取时须手动重试。对话请求携带当前显示的模型，不一致返回 `settings_changed`，客户端同步后重试。
 - 技能不写会话设置、也不由输入区选择：模型按技能目录自动匹配并 `loadSkill`（见 §5.1）。
 - 侧边栏每次加载 50 个会话，按不可变的创建时间 + id 倒序游标分页（避免活跃会话更新时间变化时遗漏记录），界面注明排序方式；会话更新 / 生成结束只刷新包含该会话的已加载页，新建 / 删除刷新整个列表。
-- 对话请求只含一条增量消息（单条 ≤500 个 part、请求体 ≤4 MB），服务端合并后的历史 ≤200 条消息；触及限制时可编辑失败消息，或经客户端内存一次性交接把输入与资产引用带到新会话（页面刷新会丢弃未交接草稿）。
+- 对话请求只含一条增量消息（单条 ≤500 个 part、请求体 ≤4 MB），服务端合并后的历史 ≤200 条消息；触及限制时可编辑失败消息，或经客户端内存一次性交接把输入与图片附件带到新会话（页面刷新会丢弃未交接草稿）。
 
-### 4.8 会话标题（LLM 并行生成）
+### 4.7 会话标题（LLM 并行生成）
 
 首条用户消息且会话仍为默认标题（`新会话`）时，[`title-generation.ts`](../src/features/agent/api/title-generation.ts) 用默认廉价模型（`DEFAULT_MODEL`）`generateText` 生成 4-12 字语义标题（借鉴 chatbot 模板的 `generateTitleFromUserMessage` 模式）：
 
 - **不阻塞主流**：标题 promise 与 Agent 生成并行；就绪后经外层 `createUIMessageStream` 写入 **transient** `data-conversation-title` part（不入消息 parts），客户端 `useChat` 的 `onData` 更新会话头部并失效会话列表缓存。
-- **回退**：失败 / 超时（8s）回退 [`buildConversationTitle`](../src/features/agent/constants/conversation.ts) 的首条消息截断（先剥离 [引用资产] 块），保证标题始终可得。
+- **回退**：失败 / 超时（8s）回退 [`buildConversationTitle`](../src/features/agent/constants/conversation.ts) 的首条消息截断，保证标题始终可得。
 - **落库守卫**：`applyGeneratedTitle` 条件 UPDATE 仅在标题仍为默认值时写入，避免覆盖用户手动改名。
 - **计费**：标题 usage 计入对话 `UsageSink`，`onEnd` 结算前等待标题 promise（自带超时，通常先于主流完成），随本次 chat 一并扣费。
 
-### 4.9 图片附件（多模态输入）
+### 4.8 图片附件（多模态输入）
 
-借鉴 chatbot 模板的附件模式，用户可上传图片让多模态模型**直接看到**图片内容（区别于 [引用资产] 只传 id）：
+借鉴 chatbot 模板的附件模式，用户可上传图片让多模态模型**直接看到**图片内容：
 
 - **上传**：复用 `POST /api/agent/assets/upload`（multipart，PNG/JPEG/WebP ≤10MB，魔数校验），建 `source='upload'` 资产；输入区「图片」按钮 + 粘贴图片均可触发，单条消息 ≤4 张（`MAX_ATTACHMENTS_PER_MESSAGE`），上传中禁止发送。
 - **能力门控**：附件按钮按模型注册表 `capabilities.multimodal` 禁用；切到非多模态模型时清空已选附件并提示。服务端兜底：非多模态模型移除全部 file part。
 - **稳定 URL + 重签**：消息 file part 的 `url` 存同源代理路径 `/api/agent/assets/{id}/raw`（稳定不过期，浏览器带 cookie 显示，缩略图走 `?thumb=1`）；服务端调模型前经 [`attachment-urls.ts`](../src/features/agent/api/attachment-urls.ts) 按 assetId 归属校验后重签 OSS 签名 URL（TTL 900s，百炼公网拉取）。**只接受本代理路径模式，绝不信任任意外部 URL**；不可解析（已删除/越权）的附件移除并告警。历史附件每次请求重签，无过期问题。
 - **渲染**：用户消息的图片 file part 渲染为缩略图（`message-item.tsx`）。
 - **计费**：预留预算按历史 + 增量的 file part 总数每张加 4096 token 余量估算；实际以 usage 结算（多模态超出预留部分由平台承担，见 credits.md）。
-- **能力边界**：附件让模型看到像素，但模型拿不到附件的 assetId（改图仍需用户经「引用资产」给出 id）；上传图已沉淀在「我的资产」，可随时引用。
+- **能力边界**：附件让模型看到像素，但模型拿不到附件的 assetId（改图需在本会话生成图片后由 `editImageAsset` 处理，或到资产页「继续修改」）；上传图已沉淀在「我的资产」，可随时在资产页查看。
 
-### 4.10 思考过程展示（reasoning）
+### 4.9 思考过程展示（reasoning）
 
 百炼对话模型默认思考：reasoning parts 由 AI SDK 随流下发（`sendReasoning` 默认开启），本项目原样持久化在 `messages.parts`，token 已计入 `outputTokens` 计费；[`message-reasoning.tsx`](../src/features/agent/components/chat/message-reasoning.tsx) 把多个 reasoning part 合并为一个折叠块：
 
@@ -201,7 +183,7 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 - `submitted` 阶段（首个 chunk 到达前）列表尾部显示「正在思考…」占位，覆盖思考模型的静默等待窗口。
 - `MessageItem` 的 memo 纪律不受影响（展开 / 计时状态自持在折叠块内部，新增 props 仅为稳定原语）。
 
-### 4.11 澄清提问（askUser，客户端工具）
+### 4.10 澄清提问（askUser，客户端工具）
 
 `askUser` 是没有 `execute` 的客户端工具：模型调用后本轮流即结束（part 停留 `input-available`），由消息滚动区底部的 `QuestionCard`（`@shadcn/react/questionnaire`）收集回答；回答经 `useChat.addToolOutput` 回写 tool output，客户端 `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls` 随即自动续答。
 
@@ -220,22 +202,19 @@ assistant 消息底部 [`MessageFooter`](../src/components/ui/message.tsx) 操�
 | 工具 | 输入 | 行为 |
 | --- | --- | --- |
 | `createAsset` | `title` / `kind`(markdown\|html) / `content` | 文本作品直接落库 `assets.content`；`≤200KB`（`MAX_ASSET_SIZE_BYTES`）|
-| `editAsset` | `assetId` / `old_string` / `new_string` / `replace_all?` / `title?` | 文本资产（markdown/html）精确局部编辑：原文替换保持 `assetId` 不变（借鉴 Claude Code edit 模式，小改优先、整篇重写才用 createAsset）。`old_string` 须逐字命中且默认唯一（多处命中需 `replace_all=true`）；替换用函数 replacer 防 `$&` 注入；编辑后仍 `≤200KB`；纯 DB 写不计费 |
 | `createImageAsset` | `title` / `prompt` / `aspect?` | 文生图：工具内限流（`image-generate` scope，20/分，与直连端点共用）→ 生成 → 立即下载 → 转存 OSS → 入库图片资产 |
-| `editImageAsset` | `sourceAssetId` / `title` / `instruction` / `aspect?` | 图生图（I2I）：工具内限流（`image-edit` scope，20/分）→ 校验源图归属/kind/`storageKey`/≤10MB → 签名 URL 直传百炼 → 产出派生资产（`sourceAssetId` 记录血缘）|
+| `editImageAsset` | `sourceAssetId` / `title` / `instruction` / `aspect?` | 图生图（I2I）：`sourceAssetId` 仅限本会话上文工具返回值；工具内限流（`image-edit` scope，20/分）→ 校验源图归属/kind/`storageKey`/≤10MB → 签名 URL 直传百炼 → 产出派生资产（`sourceAssetId` 记录血缘）|
 | `createVideoAsset` | `title` / `prompt` / `aspect?` / `duration?(2..10)` | 文生视频（T2V）：工具内限流（video scope）→ `experimental_generateVideo`（内置轮询）→ 下载 → 转存 OSS → 入库视频资产；详见 [docs/video-generation.md](./video-generation.md) |
-| `createVideoFromImageAsset` | `sourceAssetId` / `title` / `prompt` / `aspect?` / `duration?` | 图生视频（I2V）：限流 → 校验源图（归属/`kind='image'`/`storageKey`/≤10MB）→ 签名 URL（TTL 900s）作首帧 → I2V → 入库（`sourceAssetId` 血缘）|
-| `findAssets` | `query?` / `kind?` / `limit?` | 按标题关键词 + 类型检索用户资产库，返回候选元信息（不含正文/URL）——按【标题】找「作品」供复用/改写 |
-| `readAsset` | `assetId` | 读取资产内容：markdown/html 返回正文、image/video 返回生成 prompt（design 不支持），供“基于它再创作” |
+| `createVideoFromImageAsset` | `sourceAssetId` / `title` / `prompt` / `aspect?` / `duration?` | 图生视频（I2V）：`sourceAssetId` 仅限本会话上文工具返回值；限流 → 校验源图（归属/`kind='image'`/`storageKey`/≤10MB）→ 签名 URL（TTL 900s）作首帧 → I2V → 入库（`sourceAssetId` 血缘）|
 | `knowledgeSearch` | `query` / `topK?` | 在 RAG 知识库中按【语义】检索「资料」片段（问答/综述），返回 topK 片段 + 来源标题；见 [docs/knowledge-base.md](./knowledge-base.md) |
 | `loadSkill` | `name`（必须与目录名称一致） | **按需加载技能**：system 只常驻技能目录（名称 + 何时用），模型判断任务匹配后调用本工具拿到完整正文（tool result 进入历史）；`prepareStep` 在加载后按技能 `tools` 收窄后续步骤的 `activeTools`（本次回复内生效） |
-| `askUser` | `questions[{ question, choices[2..4] }]`（1-3 个问题） | 客户端工具（无 `execute`）：向用户弹选项卡澄清关键创作参数，本轮流在此停住；回答后经 tool output 自动续答。不受技能工具边界过滤（见 §4.11） |
+| `askUser` | `questions[{ question, choices[2..4] }]`（1-3 个问题） | 客户端工具（无 `execute`）：向用户弹选项卡澄清关键创作参数，本轮流在此停住；回答后经 tool output 自动续答。不受技能工具边界过滤（见 §4.10） |
 
-> 区分：`findAssets` 按标题找「作品」（复用/改写/改图）；`knowledgeSearch` 按语义找「资料」（基于内容作答并标注来源）。对话中的 `[引用资产]` 块给出的 id 可直接使用，无需再检索。
+> `knowledgeSearch` 按语义找「资料」，用于问答/综述并标注来源。
 
-**工具契约（[`tool-contracts.ts`](../src/features/agent/api/tool-contracts.ts)）**：description / inputSchema / outputSchema 的唯一来源。`agentValidationTools` 直接复用全量契约，`agent.ts` 的工厂只从契约取 schema 并挂 `execute`，避免同一工具各写一遍导致漂移。`AgentChatMessage` 经 `InferUITools<typeof agentToolContracts>` 推导工具 part 的 input / output，渲染层不再手写 `ToolPart` 接口或双重断言——工具字段改名会直接成为编译错误。`outputSchema` 同时让 `validateUIMessages` 校验历史 tool output（结构漂移在请求入口 400，而非 UI 读到 `undefined`）；新增 / 修改工具输出时必须同步更新对应 outputSchema，并覆盖所有分支（如 `readAsset` 的四种返回）。
+**工具契约（[`tool-contracts.ts`](../src/features/agent/api/tool-contracts.ts)）**：description / inputSchema / outputSchema 的唯一来源。`agentValidationTools` 直接复用全量契约，`agent.ts` 的工厂只从契约取 schema 并挂 `execute`，避免同一工具各写一遍导致漂移。`AgentChatMessage` 经 `InferUITools<typeof agentToolContracts>` 推导工具 part 的 input / output，渲染层不再手写 `ToolPart` 接口或双重断言——工具字段改名会直接成为编译错误。`outputSchema` 同时让 `validateUIMessages` 校验历史 tool output（结构漂移在请求入口 400，而非 UI 读到 `undefined`）；新增 / 修改工具输出时必须同步更新对应 outputSchema，并覆盖所有分支（如文本 / 图片 / 视频资产输出）。
 
-工具校验用 `agentValidationTools`（即全量工具契约，**恒为全量 11 工具（9 业务 + loadSkill + askUser）、不随技能过滤**），配合 `validateUIMessages` 对历史消息做进入模型前的校验（畸形历史 → 400 而非 500）。`buildAgent.tools` 注册全量业务工具，技能加载后由 `prepareStep` 通过 `activeTools` 收窄（见 §5.1）——两者必须分离：历史消息可能含任意技能的工具调用，若校验工具也过滤会导致历史校验 400。`askUser` 例外：它恒被注册（工具边界只约束业务工具）。
+工具校验用 `agentValidationTools`（即全量工具契约，**恒为全量 8 工具（6 业务 + loadSkill + askUser）、不随技能过滤**），配合 `validateUIMessages` 对历史消息做进入模型前的校验（畸形历史 → 400 而非 500）。`buildAgent.tools` 注册全量业务工具，技能加载后由 `prepareStep` 通过 `activeTools` 收窄（见 §5.1）——两者必须分离：历史消息可能含任意技能的工具调用，若校验工具也过滤会导致历史校验 400。`askUser` 例外：它恒被注册（工具边界只约束业务工具）。
 
 ### 5.1 技能系统（按需加载的专家工作流包）
 

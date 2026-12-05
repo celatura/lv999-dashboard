@@ -61,7 +61,7 @@ export const assetQueryOptions = (id: string) =>
     queryFn: () => apiClient<AssetDetail>(`/agent/assets/${id}`)
   });
 
-/** 技能完整内容（管理页编辑用）；不含正文的轻量目录已随输入区技能选择器一并移除 */
+/** 技能完整内容（管理页编辑用） */
 export const skillDetailsQueryOptions = () =>
   queryOptions({
     queryKey: agentKeys.skillDetails(),

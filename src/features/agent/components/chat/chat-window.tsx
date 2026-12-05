@@ -30,11 +30,9 @@ import {
 } from '../../api/mutations';
 import { agentKeys } from '../../api/queries';
 import {
-  ASSET_KIND_VALUES,
   attachmentsToFileParts,
   MAX_ATTACHMENTS_PER_MESSAGE,
   type AgentChatMessage,
-  type AssetKind,
   type ChatAttachment,
   type Conversation
 } from '../../api/types';
@@ -42,11 +40,6 @@ import { ConversationDrawer } from '../conversations/conversation-sidebar';
 import { DEFAULT_CONVERSATION_TITLE } from '../../constants/conversation';
 import { ACCEPTED_ATTACHMENT_MIMES, MAX_ATTACHMENT_BYTES } from '../../constants/limits';
 import { DEFAULT_MODEL, isModelKey, MODEL_REGISTRY } from '../../constants/models';
-import {
-  buildAssetReferenceText,
-  parseAssetReferenceBlock,
-  type ReferencedAsset
-} from '../../lib/asset-reference';
 import { resolveChatError } from '../../lib/chat-error';
 import { buildStopRequestBody } from '../../lib/stop-request';
 import { refreshConversationPageWithNotice } from '../../lib/refresh-conversations';
@@ -91,8 +84,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
   const [isStopping, setIsStopping] = useState(false);
   const requestStreamIdRef = useRef<string | null>(conversation?.activeStreamId ?? null);
   const [stoppedStreamId, setStoppedStreamId] = useState<string | null>(null);
-  // 已选定的引用资产：提交时以机器可读块注入文本，让模型确定性地拿到 assetId
-  const [referencedAssets, setReferencedAssets] = useState<ReferencedAsset[]>([]);
   // 图片附件（已上传资产）：提交时作为 file parts 发送，多模态模型可直接看到图片内容
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const attachmentsRef = useRef(attachments);
@@ -172,7 +163,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
       const draft = takePendingNewConversationDraft();
       if (draft) {
         setInput(draft.text);
-        setReferencedAssets(draft.references);
         setAttachments(draft.attachments);
       }
       return;
@@ -251,17 +241,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
     [addToolOutput]
   );
 
-  // 引用去重（选择器已置灰已引用项，此处再兜一道）；函数式更新保证批量添加逐项生效
-  const handleAddReference = useCallback((asset: ReferencedAsset) => {
-    setReferencedAssets((prev) =>
-      prev.some((item) => item.id === asset.id) ? prev : [...prev, asset]
-    );
-  }, []);
-
-  const handleRemoveReference = useCallback((id: string) => {
-    setReferencedAssets((prev) => prev.filter((item) => item.id !== id));
-  }, []);
-
   const { mutateAsync: uploadAttachmentAsync } = useMutation(uploadAttachmentMutation);
 
   // 附件上传：客户端预检（类型/体积/数量）→ 复用资产上传端点 → 成功后加入附件列表。
@@ -323,7 +302,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
       stopRequestRef.current
     )
       return;
-    const text = buildAssetReferenceText(referencedAssets, userText);
     const files = attachmentsToFileParts(attachments);
 
     if (!conversationIdRef.current) {
@@ -332,9 +310,8 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
         // 必须真实导航（router.replace）进入会话页；不能用 window.history.replaceState——
         // 那会让 URL 与渲染树脱节，之后回到 /dashboard/agent 时组件被复用、状态不重置。
         // 首条消息经一次性交接由目标页消费发送（导航会重挂载本组件）。
-        setPendingFirstMessage(created.id, text, attachments);
+        setPendingFirstMessage(created.id, userText, attachments);
         setInput('');
-        setReferencedAssets([]);
         setAttachments([]);
         router.replace(`/dashboard/agent/${created.id}`);
       } catch {
@@ -344,21 +321,19 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
     }
 
     setInput('');
-    setReferencedAssets([]);
     setAttachments([]);
     requestStreamIdRef.current = crypto.randomUUID();
     const messageId = editingMessageId ?? undefined;
     setEditingMessageId(null);
-    void sendMessage({ text, files, messageId });
+    void sendMessage({ text: userText, files, messageId });
   };
 
   const recoverFailedDraft = (): {
     text: string;
-    references: ReferencedAsset[];
     attachments: ChatAttachment[];
     id: string;
   } | null => {
-    if (input.trim() || referencedAssets.length > 0 || attachments.length > 0) {
+    if (input.trim() || attachments.length > 0) {
       toast.error('请先保存或清空输入框中的草稿。');
       return null;
     }
@@ -373,16 +348,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
       toast.error('无法恢复原始输入，请复制消息后重试。');
       return null;
     }
-    const parsed = parseAssetReferenceBlock(raw);
-    const references: ReferencedAsset[] = [];
-    for (const reference of parsed.references) {
-      const kind = ASSET_KIND_VALUES.find((value): value is AssetKind => value === reference.kind);
-      if (!kind) {
-        toast.error('无法恢复引用资产，请复制消息后重试。');
-        return null;
-      }
-      references.push({ id: reference.id, title: reference.title, kind });
-    }
     // 附件从 file part 的稳定 /raw 路径还原 assetId（上传资产仍在库中）
     const recoveredAttachments: ChatAttachment[] = [];
     for (const part of fileParts) {
@@ -395,8 +360,7 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
       });
     }
     return {
-      text: parsed.text,
-      references,
+      text: raw,
       attachments: recoveredAttachments,
       id: message.id
     };
@@ -406,7 +370,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
     const draft = recoverFailedDraft();
     if (!draft) return;
     setInput(draft.text);
-    setReferencedAssets(draft.references);
     setAttachments(draft.attachments);
     setEditingMessageId(draft.id);
     clearError();
@@ -415,7 +378,7 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
   const handleNewConversationWithDraft = () => {
     const draft = recoverFailedDraft();
     if (!draft) return;
-    setPendingNewConversationDraft(draft.text, draft.references, draft.attachments);
+    setPendingNewConversationDraft(draft.text, draft.attachments);
     router.push('/dashboard/agent');
   };
 
@@ -681,9 +644,6 @@ export function ChatWindow({ conversation, initialMessages }: ChatWindowProps) {
         controlsDisabled={controlsDisabled}
         model={model}
         onModelChange={handleModelChange}
-        referencedAssets={referencedAssets}
-        onAddReference={handleAddReference}
-        onRemoveReference={handleRemoveReference}
         attachments={attachments}
         uploadingCount={uploadingCount}
         visionSupported={

@@ -2,7 +2,6 @@ import type { AlibabaLanguageModelChatOptions } from '@ai-sdk/alibaba';
 import { generateText } from 'ai';
 import { buildConversationTitle, DEFAULT_CONVERSATION_TITLE } from '../constants/conversation';
 import { DEFAULT_MODEL } from '../constants/models';
-import { stripAssetReferenceBlock } from '../lib/asset-reference';
 import type { UsageSink } from './agent';
 import { resolveModel } from './provider';
 
@@ -23,7 +22,7 @@ export async function generateConversationTitle(
   usageSink?: UsageSink
 ): Promise<string> {
   const fallback = buildConversationTitle(userText);
-  const prompt = stripAssetReferenceBlock(userText).slice(0, MAX_TITLE_PROMPT_LENGTH).trim();
+  const prompt = userText.slice(0, MAX_TITLE_PROMPT_LENGTH).trim();
   if (!prompt) return fallback;
   try {
     const { text, usage } = await generateText({

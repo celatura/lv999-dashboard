@@ -17,13 +17,10 @@
 /** Agent 业务工具名（技能工具边界可配置；loadSkill / askUser 为系统工具，不在此列） */
 export const AGENT_TOOL_NAMES = [
   'createAsset',
-  'editAsset',
   'createImageAsset',
   'editImageAsset',
   'createVideoAsset',
   'createVideoFromImageAsset',
-  'findAssets',
-  'readAsset',
   'knowledgeSearch'
 ] as const;
 
@@ -35,13 +32,10 @@ export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
  */
 export const AGENT_TOOL_LABELS: Record<AgentToolName, string> = {
   createAsset: '保存作品（Markdown / HTML）',
-  editAsset: '精确编辑文本资产',
   createImageAsset: '文生图',
   editImageAsset: '图片编辑（改图）',
   createVideoAsset: '文生视频',
   createVideoFromImageAsset: '图生视频',
-  findAssets: '检索我的资产',
-  readAsset: '读取资产正文',
   knowledgeSearch: '知识库检索'
 };
 

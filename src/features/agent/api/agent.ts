@@ -22,14 +22,7 @@ import {
 } from './video-generation';
 import { GenerationError } from './generation-error';
 import { checkRateLimit } from './rate-limit';
-import {
-  createAsset,
-  createImageAsset,
-  createVideoAsset,
-  getAsset,
-  searchAssets,
-  updateTextAsset
-} from './service';
+import { createAsset, createImageAsset, createVideoAsset, getAsset } from './service';
 import { agentToolContracts } from './tool-contracts';
 import { searchKnowledgeByText } from '@/features/knowledge/lib/search';
 import { chargeOnGenerationResult } from '@/features/credits/lib/billing';
@@ -65,22 +58,20 @@ const AGENT_INSTRUCTIONS = `你是 LV999 的智能助手，擅长聊天问答、
    - 画面中需要出现文字时（如封面标题），在 prompt 中写明文字内容与位置
    - 需要竖版封面（小红书等）时用 aspect 指定 "3:4"；方形用 "1:1"、横版用 "16:9"；不确定时可不传
    - 图片生成通常需要 10-60 秒，等待期间不要重复调用；同时可继续撰写配套文案
-5. 当用户要求修改、迭代已有图片（如"把刚才那张改成水墨风""背景换成夜晚"）时，调用 editImageAsset：
-   - sourceAssetId 必须是真实存在的图片资产 id：来自上文 createImageAsset / editImageAsset 的返回值、findAssets 的检索结果，或用户消息中的 [引用资产] 块
+5. 当用户要求修改、迭代本会话生成的图片（如"把刚才那张改成水墨风""背景换成夜晚"）时，调用 editImageAsset：
+   - sourceAssetId 必须是本会话上文 createImageAsset / editImageAsset 返回的图片资产 id；历史会话的作品无法直接引用，请用户到「我的资产」页使用「继续修改」
    - instruction 描述修改要求；title 反映修改后的结果（如"杭州秋日漫步·水墨风"）
    - 一次编辑只基于一张源图；用户想改的图无法从上文确定时，先问清楚再调用
-6. 复用用户已有作品（findAssets / readAsset）：
-   - 用户消息中出现 [引用资产] 块时，直接使用块内给出的 id，不要再调 findAssets 检索
-   - 用户用自然语言指向已有作品（"我之前那张秋天的图""基于这篇文案再写一版"）时，先用 findAssets 检索确认，绝不臆造 id 或内容
-   - 命中多个候选时，列出候选请用户确认，或选最相关的一个并说明依据；findAssets 无命中时如实告知并请用户补充线索
-   - 基于文本资产（markdown / html）再创作 → 先 readAsset 取正文；局部小改（改标题、换措辞、调段落）用 editAsset 精确替换（保持原资产不变）；整体改写 / 扩展成新作品用 createAsset 存为新资产
-   - 修改图片资产 → 用 editImageAsset（sourceAssetId 传该图 id），不要试图用 readAsset 的提示词去"重画"一张
-   - 图片附件与引用资产的区别：用户消息中的图片附件（file part）你可以直接看到（多模态输入），可描述、分析或据此创作；[引用资产] 块只传 id 不传像素，readAsset 返回的仅是可能为空的生成提示词。对引用图片不要声称看到了内容或推测商品信息；需要了解时请用户描述，或建议用户改用图片附件上传
+6. 资产使用边界（重要）：
+   - 你只能在**本会话**内通过上文的工具返回值获得 assetId，无法列取、检索或读取用户的资产库（「我的资产」），也看不到历史会话里的作品
+   - 用户提到"我之前那张图""那篇文案"时，如实说明无法访问：请用户把内容粘贴到对话中、重新上传图片，或到「我的资产」页继续修改 / 复制
+   - 绝不臆造 assetId 或资产内容
+   - 修改本会话刚生成的图片 → editImageAsset（sourceAssetId 传上文返回值）；跨会话改图请用户到资产页使用「继续修改」
+   - 图片附件（file part）你可以直接看到，可描述、分析或据此创作；图片资产 id 看不到像素，需要了解内容时请用户描述或改用附件上传
 7. 知识库（knowledgeSearch，按内容语义检索用户沉淀的资料）：
    - 用户说"我知识库里…""根据我的资料/笔记""基于我沉淀的文档写一版"，或问题必须引用用户自有资料才能作答时，先调 knowledgeSearch（可多次、用不同角度的 query）
    - 只依据返回的片段作答或创作，并说明引用了哪些文档（用 documentTitle 标注来源）
    - 无命中时如实告知"知识库中未找到相关资料"，绝不编造；可追问用户是否补充资料
-   - 与 findAssets 的区别：findAssets 按标题关键词找「作品」（用于复用/改写）；knowledgeSearch 按语义找「资料」（用于问答/综述）
 8. 默认使用中文；遵循用户指定的语气、风格与篇幅要求。
 9. 不要编造需要实时数据支持的事实；不确定时明确说明。
 10. 视频生成（createVideoAsset 文生视频 / createVideoFromImageAsset 图生视频）：
@@ -88,7 +79,7 @@ const AGENT_INSTRUCTIONS = `你是 LV999 的智能助手，擅长聊天问答、
     - 耗时提示：视频生成通常需要 1-5 分钟，调用前明确告知用户等待，不要重复调用
     - prompt 自包含：详细描述主体、动作、场景、氛围、镜头运动（如“镜头缓慢推进”）
     - 参数选择：默认 16:9 / 5s；竖版短视频用 9:16；用户显式指定时按用户要求
-    - I2V：基于已有图片资产生成动态版本，用 createVideoFromImageAsset（sourceAssetId 传图片 id）
+    - I2V：基于本会话刚生成的图片资产生成动态版本，用 createVideoFromImageAsset（sourceAssetId 传上文返回值）
     - 成本约束：一次对话不要生成多个视频；用户要求“再来一版”时先确认是否真的需要
     - 失败处理：超时 / 内容审核 / 网络错误 → 如实告知用户，不要重试超过 1 次
 11. 澄清提问（askUser 工具，客户端会弹出选项卡收集回答）：
@@ -124,68 +115,6 @@ function createAssetTool(params: { userId: string; conversationId: string }) {
         content
       });
       return { assetId: asset.id, title, kind, sizeBytes: asset.sizeBytes };
-    }
-  });
-}
-
-/**
- * 文本资产精确编辑（借鉴 Claude Code / chatbot editDocument 的 old_string/new_string 模式）：
- * 局部小改保持 assetId 不变，避免整篇重写浪费 token 与资产身份断裂。
- * 唯一命中守卫（replace_all 除外）防止误改多处相同文本；替换用函数 replacer，
- * 避免 new_string 中的 $& 等被 String.replace 解释为替换模式。
- */
-function editAssetTool(params: { userId: string }) {
-  const contract = agentToolContracts.editAsset;
-  return tool({
-    description: contract.description,
-    inputSchema: contract.inputSchema,
-    outputSchema: contract.outputSchema,
-    execute: async ({ assetId, old_string, new_string, replace_all, title }) => {
-      const asset = await getAsset(params.userId, assetId);
-      if (!asset) {
-        throw new Error('找不到该资产（可能已删除或不属于当前用户），请用 findAssets 重新检索。');
-      }
-      if (asset.kind !== 'markdown' && asset.kind !== 'html') {
-        throw new Error('editAsset 仅支持 markdown / html 文本资产；修改图片请用 editImageAsset。');
-      }
-      const content = asset.content ?? '';
-      const occurrences = content.split(old_string).length - 1;
-      if (occurrences === 0) {
-        throw new Error(
-          '未在正文中找到 old_string：请先 readAsset 获取最新正文，逐字复制片段（含空格与换行）后重试。'
-        );
-      }
-      if (occurrences > 1 && !replace_all) {
-        throw new Error(
-          `old_string 在正文中出现 ${occurrences} 次：请补充前后文使其唯一命中，或传 replace_all=true 全部替换。`
-        );
-      }
-      const updated = replace_all
-        ? content.replaceAll(old_string, () => new_string)
-        : content.replace(old_string, () => new_string);
-      const sizeBytes = Buffer.byteLength(updated, 'utf8');
-      if (sizeBytes > MAX_ASSET_SIZE_BYTES) {
-        throw new Error(
-          `编辑后内容超过上限（${Math.round(MAX_ASSET_SIZE_BYTES / 1024)}KB），请精简后重试。`
-        );
-      }
-      const result = await updateTextAsset({
-        userId: params.userId,
-        assetId,
-        content: updated,
-        title
-      });
-      if (!result) {
-        throw new Error('资产更新失败（可能已被删除），请用 findAssets 重新检索。');
-      }
-      // 返回结构与 createAsset 对齐，复用对话内资产卡片渲染；
-      // kind 已由 updateTextAsset 的 WHERE 限定为 markdown / html，收窄仅用于输出 schema 类型
-      return {
-        assetId,
-        title: result.title,
-        kind: result.kind as 'markdown' | 'html',
-        sizeBytes: result.sizeBytes
-      };
     }
   });
 }
@@ -411,7 +340,7 @@ function createVideoFromImageAssetTool(params: PaidToolContext) {
       const source = await getAsset(params.userId, sourceAssetId);
       if (!source || source.kind !== 'image' || !source.storageKey) {
         throw new GenerationError(
-          '找不到可用作首帧的源图片资产（可能已删除或不是图片），请用 findAssets 重新确认。',
+          '找不到可用作首帧的源图片资产（可能已删除或不是图片）。请在本会话重新生成或上传图片后再试。',
           { billable: false }
         );
       }
@@ -473,76 +402,6 @@ function createVideoFromImageAssetTool(params: PaidToolContext) {
         sizeBytes: result.asset.sizeBytes,
         sourceAssetId
       };
-    }
-  });
-}
-
-/**
- * 资产库检索工具：只读元信息，按 userId 过滤（归属校验在 searchAssets 内完成）。
- * 不回传 content / storageKey / 签名 URL：避免工具输出膨胀，也避免图片地址流入模型上下文。
- */
-function findAssetsTool(params: { userId: string }) {
-  const contract = agentToolContracts.findAssets;
-  return tool({
-    description: contract.description,
-    inputSchema: contract.inputSchema,
-    outputSchema: contract.outputSchema,
-    execute: async ({ query, kind, limit }) => {
-      const hits = await searchAssets(params.userId, { query, kind, limit });
-      return { assets: hits };
-    }
-  });
-}
-
-/**
- * 资产正文读取工具：按 kind 分支返回可用内容。
- * 图片只回传生成提示词（像素不进上下文，改图走 editImageAsset 服务端传参）；
- * 归属校验复用 getAsset（越权与不存在同样返回 undefined，不泄漏存在性）。
- */
-function readAssetTool(params: { userId: string }) {
-  const contract = agentToolContracts.readAsset;
-  return tool({
-    description: contract.description,
-    inputSchema: contract.inputSchema,
-    outputSchema: contract.outputSchema,
-    execute: async ({ assetId }) => {
-      const asset = await getAsset(params.userId, assetId);
-      if (!asset) {
-        throw new Error('找不到该资产（可能已删除或不属于当前用户），请用 findAssets 重新检索。');
-      }
-      if (asset.kind === 'markdown' || asset.kind === 'html') {
-        return {
-          kind: asset.kind,
-          title: asset.title,
-          content: asset.content ?? '',
-          hint: '这是文本资产正文；局部小改用 editAsset 精确替换（保持原资产），整体改写/扩展用 createAsset 保存为新资产。'
-        };
-      }
-      if (asset.kind === 'image') {
-        return {
-          kind: 'image' as const,
-          title: asset.title,
-          prompt: asset.content ?? '',
-          hint: `这是图片资产（prompt 为其生成提示词）；若要在其基础上修改，请调用 editImageAsset 并把 ${assetId} 作为 sourceAssetId。`
-        };
-      }
-      if (asset.kind === 'video') {
-        return {
-          kind: 'video' as const,
-          title: asset.title,
-          prompt: asset.content ?? '',
-          hint: '这是视频资产（prompt 为其生成提示词）；视频暂不支持在其基础上直接编辑。'
-        };
-      }
-      if (asset.kind === 'design') {
-        return {
-          kind: 'design' as const,
-          title: asset.title,
-          hint: '设计文档为结构化数据，暂不支持读取正文。'
-        };
-      }
-      // AssetKind 是封闭联合，此处仅防御数据库中出现未来类型
-      throw new Error('暂不支持读取该类型的资产。');
     }
   });
 }
@@ -654,13 +513,10 @@ export function buildAgent(params: {
   // 技能加载后由 prepareStep 按工具边界收窄 activeTools
   const toolFactories: Record<AgentToolName, () => Tool> = {
     createAsset: () => createAssetTool(params),
-    editAsset: () => editAssetTool(params),
     createImageAsset: () => createImageAssetTool(params),
     editImageAsset: () => editImageAssetTool(params),
     createVideoAsset: () => createVideoAssetTool(params),
     createVideoFromImageAsset: () => createVideoFromImageAssetTool(params),
-    findAssets: () => findAssetsTool(params),
-    readAsset: () => readAssetTool(params),
     knowledgeSearch: () => knowledgeSearchTool(params)
   };
   const allowedTools = AGENT_TOOL_NAMES.filter((name) => name in toolFactories);
@@ -684,7 +540,7 @@ export function buildAgent(params: {
     timeout: { totalMs: 295_000 },
     // 加载技能后收窄后续步骤可用工具（交集语义：每个声明了 tools 的技能都取交集，
     // 未声明 = 全量、不额外放宽）。activeTools 只对当前 step 生效，故每步重新计算；
-    // 例如「电商（8 工具）+ 通用（未声明）」仍保持视频工具关闭，避免加载通用技能绕过成本护栏。
+    // 例如「电商（4 工具）+ 通用（未声明）」仍保持视频工具关闭，避免加载通用技能绕过成本护栏。
     prepareStep: () => {
       const active = computeActiveTools([...loadedSkills]);
       if (!active) return undefined;

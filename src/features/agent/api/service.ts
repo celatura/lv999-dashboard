@@ -26,8 +26,6 @@ import type {
   Asset,
   AssetDetail,
   AssetFilters,
-  AssetSearchFilters,
-  AssetSearchHit,
   AssetsResponse,
   AssetKind,
   ChatMessage,
@@ -64,7 +62,7 @@ type AssetMetaRow = Pick<
 
 /**
  * 列表列选择：显式列出而非 `SELECT *`，避免把 content 整列拉出来再丢弃
- * （正文只在资产详情 getAsset / readAsset 时按需查）。
+ * （正文只在资产详情 getAsset 时按需查）。
  */
 const assetMetaColumns = {
   id: assets.id,
@@ -455,40 +453,6 @@ export async function createAsset(params: {
   return { id: rows[0].id, sizeBytes };
 }
 
-/**
- * 精确编辑文本资产（markdown/html）：按所有权更新正文（可选改标题），assetId 不变。
- * kind 守卫在 UPDATE 条件内（与调用方预检双保险）；sizeBytes 口径与 createAsset 一致 = 正文字节。
- */
-export async function updateTextAsset(params: {
-  userId: string;
-  assetId: string;
-  content: string;
-  title?: string;
-}): Promise<{ title: string; kind: AssetKind; sizeBytes: number } | undefined> {
-  const sizeBytes = Buffer.byteLength(params.content, 'utf8');
-  const db = getDb();
-  const rows = await db
-    .update(assets)
-    .set({
-      content: params.content,
-      ...(params.title !== undefined ? { title: params.title } : {}),
-      sizeBytes,
-      updatedAt: new Date()
-    })
-    .where(
-      and(
-        eq(assets.id, params.assetId),
-        eq(assets.userId, params.userId),
-        inArray(assets.kind, ['markdown', 'html'])
-      )
-    )
-    .returning({ title: assets.title, kind: assets.kind, sizeBytes: assets.sizeBytes });
-  const row = rows[0];
-  return row
-    ? { title: row.title, kind: row.kind as AssetKind, sizeBytes: row.sizeBytes ?? sizeBytes }
-    : undefined;
-}
-
 /** 生成图片 mime → OSS 扩展名（mime 由下载阶段按魔数判定，见 api/image-generation.ts） */
 const GENERATED_IMAGE_EXT: Record<string, string> = {
   'image/png': 'png',
@@ -769,46 +733,6 @@ export async function listAssets(userId: string, filters: AssetFilters): Promise
     page,
     limit
   };
-}
-
-/**
- * Agent 工具（findAssets）专用检索：按标题关键词 + 类型过滤，按创建时间倒序取前 N 条。
- * 只选取可引用的元信息列（不读 content / storageKey），保证工具返回不含正文与图片地址。
- */
-export async function searchAssets(
-  userId: string,
-  filters: AssetSearchFilters
-): Promise<AssetSearchHit[]> {
-  const db = getDb();
-  const limit = Math.min(20, Math.max(1, filters.limit ?? 8));
-
-  const conditions = [eq(assets.userId, userId)];
-  const query = filters.query?.trim();
-  if (query) {
-    conditions.push(ilike(assets.title, `%${query}%`));
-  }
-  if (filters.kind) {
-    conditions.push(eq(assets.kind, filters.kind));
-  }
-
-  const rows = await db
-    .select({
-      id: assets.id,
-      title: assets.title,
-      kind: assets.kind,
-      createdAt: assets.createdAt
-    })
-    .from(assets)
-    .where(and(...conditions))
-    .orderBy(desc(assets.createdAt))
-    .limit(limit);
-
-  return rows.map((row) => ({
-    assetId: row.id,
-    title: row.title,
-    kind: row.kind as AssetKind,
-    createdAt: row.createdAt.toISOString()
-  }));
 }
 
 export async function getAsset(userId: string, assetId: string): Promise<AssetDetail | undefined> {

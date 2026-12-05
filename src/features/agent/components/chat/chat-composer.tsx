@@ -1,7 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import {
   Attachment,
   AttachmentAction,
@@ -13,12 +12,6 @@ import {
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu';
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -27,18 +20,10 @@ import {
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icons } from '@/components/icons';
-import { getAssetKindMeta } from '../../constants/kinds';
 import { ACCEPTED_ATTACHMENT_MIMES } from '../../constants/limits';
 import { imageThumbnailUrl } from '../../lib/asset-url';
-import type { ReferencedAsset } from '../../lib/asset-reference';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from '../../api/types';
 import { ModelSelector } from './model-selector';
-
-/** 按需加载：不打开选择器就不下载弹窗 chunk（bundle-dynamic-imports） */
-const AssetReferencePicker = dynamic(
-  () => import('./asset-reference-picker').then((m) => m.AssetReferencePicker),
-  { ssr: false }
-);
 
 interface ChatComposerProps {
   value: string;
@@ -51,10 +36,6 @@ interface ChatComposerProps {
   controlsDisabled: boolean;
   model: string;
   onModelChange: (value: string) => void;
-  /** 已引用的资产（展示为可移除 chip，提交时由 chat-window 注入机器可读块） */
-  referencedAssets: ReferencedAsset[];
-  onAddReference: (asset: ReferencedAsset) => void;
-  onRemoveReference: (id: string) => void;
   /** 图片附件（已上传资产，提交时作为 file parts 发送） */
   attachments: ChatAttachment[];
   /** 进行中的附件上传数（渲染占位 + 禁止发送） */
@@ -65,7 +46,7 @@ interface ChatComposerProps {
   onRemoveAttachment: (assetId: string) => void;
 }
 
-/** 输入区：引用资产 + 图片附件 + 模型选择 + 文本输入 + 发送/停止 */
+/** 输入区：图片附件 + 模型选择 + 文本输入 + 发送/停止 */
 export function ChatComposer({
   value,
   onChange,
@@ -77,17 +58,12 @@ export function ChatComposer({
   controlsDisabled,
   model,
   onModelChange,
-  referencedAssets,
-  onAddReference,
-  onRemoveReference,
   attachments,
   uploadingCount,
   visionSupported,
   onAddFiles,
   onRemoveAttachment
 }: ChatComposerProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerMounted, setPickerMounted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -99,21 +75,9 @@ export function ChatComposer({
     }
   };
 
-  // 首次打开后才挂载（挂载即触发 chunk 加载）；之后保持挂载以保留关闭动画
-  const openPicker = () => {
-    setPickerMounted(true);
-    setPickerOpen(true);
-  };
+  const placeholder = '输入你的问题或需求…';
 
-  // 已选引用但还没输入时，用 placeholder 引导下一步（否则发送禁用会让人以为按钮坏了）
-  const placeholder =
-    referencedAssets.length > 0
-      ? `想基于《${referencedAssets[0].title.replace(/\s+/g, ' ').trim()}》${
-          referencedAssets.length > 1 ? `等 ${referencedAssets.length} 个资产` : ''
-        }做什么？`
-      : '输入你的问题或需求…';
-
-  // 「+」菜单里图片项的可用性与禁用原因（菜单里没有 title 提示，需内联说明）
+  // 上传图片按钮的可用性与禁用原因（禁用时由 title / Tooltip 说明）
   const atAttachmentLimit = attachments.length + uploadingCount >= MAX_ATTACHMENTS_PER_MESSAGE;
   const canAddImages = visionSupported && !isGenerating && !controlsDisabled && !atAttachmentLimit;
   const imageBlockedReason = !visionSupported
@@ -163,40 +127,6 @@ export function ChatComposer({
               </AttachmentGroup>
             </InputGroupAddon>
           )}
-          {referencedAssets.length > 0 && (
-            <InputGroupAddon align='block-start' className='px-3 pt-2'>
-              <div className='flex w-full flex-col gap-1.5'>
-                <ul className='flex flex-wrap gap-1.5' aria-label='已引用资产'>
-                  {referencedAssets.map((asset) => {
-                    const { label, icon: KindIcon } = getAssetKindMeta(asset.kind);
-                    return (
-                      <li
-                        key={asset.id}
-                        className='bg-muted flex max-w-full items-center gap-1.5 rounded-md py-1 pr-1 pl-2 text-xs'
-                      >
-                        <KindIcon className='text-muted-foreground size-3.5 shrink-0' />
-                        <span className='truncate font-medium'>{asset.title}</span>
-                        <span className='text-muted-foreground shrink-0'>{label}</span>
-                        <button
-                          type='button'
-                          onClick={() => onRemoveReference(asset.id)}
-                          aria-label={`移除引用：${asset.title}`}
-                          className='text-muted-foreground hover:text-foreground focus-visible:ring-ring shrink-0 rounded p-0.5 focus-visible:ring-2 focus-visible:outline-none'
-                        >
-                          <Icons.close className='size-3.5' />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {referencedAssets.some((asset) => asset.kind === 'image') && (
-                  <p className='text-muted-foreground text-xs'>
-                    图片可用于修改或生成视频，但 Agent 不能直接看到图片内容；请用文字描述关键信息。
-                  </p>
-                )}
-              </div>
-            </InputGroupAddon>
-          )}
           <InputGroupTextarea
             aria-label='消息输入'
             value={value}
@@ -217,38 +147,22 @@ export function ChatComposer({
             className='max-h-[min(10rem,25dvh)] min-h-[3.25rem] resize-none px-3 py-3'
           />
           <InputGroupAddon align='block-end' className='flex-wrap gap-1 px-3 pt-0 pb-2'>
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <DropdownMenuTrigger
-                      render={<InputGroupButton size='icon-sm' aria-label='添加引用资产或图片' />}
-                    />
-                  }
-                >
-                  <Icons.add />
-                </TooltipTrigger>
-                <TooltipContent>引用资产或上传图片</TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent align='start' side='top' className='w-56'>
-                <DropdownMenuItem onClick={openPicker}>
-                  <Icons.paperclip className='text-muted-foreground' />
-                  引用我的资产…
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={!canAddImages}
-                >
-                  <Icons.media className='text-muted-foreground' />
-                  上传图片
-                </DropdownMenuItem>
-                {imageBlockedReason && (
-                  <p className='text-muted-foreground px-1.5 pt-1 text-xs leading-relaxed'>
-                    {imageBlockedReason}
-                  </p>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InputGroupButton
+                    size='icon-sm'
+                    aria-label='上传图片'
+                    title={imageBlockedReason ?? '上传图片'}
+                    disabled={!canAddImages}
+                    onClick={() => fileInputRef.current?.click()}
+                  />
+                }
+              >
+                <Icons.media />
+              </TooltipTrigger>
+              <TooltipContent>{imageBlockedReason ?? '上传图片'}</TooltipContent>
+            </Tooltip>
             <ModelSelector
               value={model}
               onChange={onModelChange}
@@ -298,14 +212,6 @@ export function ChatComposer({
           </InputGroupAddon>
         </InputGroup>
       </div>
-      {pickerMounted && (
-        <AssetReferencePicker
-          open={pickerOpen}
-          onOpenChange={setPickerOpen}
-          referencedIds={referencedAssets.map((asset) => asset.id)}
-          onPick={onAddReference}
-        />
-      )}
     </div>
   );
 }

@@ -14,7 +14,6 @@
  */
 
 import type { ChatAttachment } from '../api/types';
-import type { ReferencedAsset } from './asset-reference';
 
 interface PendingFirstMessage {
   conversationId: string;
@@ -29,7 +28,6 @@ const FRESHNESS_MS = 30_000;
 let pending: PendingFirstMessage | null = null;
 let draft: {
   text: string;
-  references: ReferencedAsset[];
   attachments: ChatAttachment[];
   createdAt: number;
 } | null = null;
@@ -67,23 +65,17 @@ export function clearPendingFirstMessage(): void {
 
 export function setPendingNewConversationDraft(
   text: string,
-  references: ReferencedAsset[],
   attachments: ChatAttachment[] = []
 ): void {
-  draft = { text, references, attachments, createdAt: Date.now() };
+  draft = { text, attachments, createdAt: Date.now() };
 }
 
 export function takePendingNewConversationDraft(): {
   text: string;
-  references: ReferencedAsset[];
   attachments: ChatAttachment[];
 } | null {
   const current = draft;
   draft = null;
   if (!current || Date.now() - current.createdAt > FRESHNESS_MS) return null;
-  return {
-    text: current.text,
-    references: current.references,
-    attachments: current.attachments
-  };
+  return { text: current.text, attachments: current.attachments };
 }
