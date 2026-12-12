@@ -1,17 +1,7 @@
 import { getUserId } from '@/lib/auth-session';
 import PageContainer from '@/components/layout/page-container';
-import { Badge } from '@/components/ui/badge';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardAction,
-  CardFooter
-} from '@/components/ui/card';
-import { Icons } from '@/components/icons';
 import { getAssetStats, getConversationStats } from '@/features/overview/api/service';
-import type { AssetStats } from '@/features/overview/api/types';
+import { KpiTile, KindsTile } from '@/features/overview/components/overview-tiles';
 import React from 'react';
 
 export default async function OverViewLayout({
@@ -32,22 +22,68 @@ export default async function OverViewLayout({
     getConversationStats(userId)
   ]);
 
+  // KPI：30 天环比、图片占比、资产累计曲线（30 天窗口外的历史作为起点）
+  const deltaPercent = getDeltaPercent(assetStats.last30dCount, assetStats.prev30dCount);
+  const imagePercent =
+    assetStats.total > 0 ? Math.round((assetStats.imageCount / assetStats.total) * 100) : 0;
+  const trendTotal = assetStats.dailyTrend.reduce((sum, day) => sum + day.count, 0);
+  const baseline = Math.max(assetStats.total - trendTotal, 0);
+  const cumulativeTrend = assetStats.dailyTrend.reduce<number[]>((acc, day, index) => {
+    const previous = index === 0 ? baseline : acc[index - 1];
+    return [...acc, previous + day.count];
+  }, []);
+
+  // Bento 网格：手机 1 列、平板 2 列、桌面 4 列；grid-flow-dense 让 tile 围绕 2x2 hero 紧凑填充。
+  // hero（area_stats）与 4 个 KPI 区、类型分布、最近创作、周对比、来源构成按行铺满。
   return (
     <PageContainer>
       <div className='flex flex-1 flex-col gap-4'>
-        <div className='flex items-center justify-between'>
+        <div>
           <h2 className='text-2xl font-bold tracking-tight'>你好，欢迎回来</h2>
+          <p className='text-muted-foreground text-sm'>这是你的创作数据概览。</p>
         </div>
 
-        <StatCards assetStats={assetStats} conversationTotal={conversationStats.total} />
-        <div className='grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-7'>
-          <div className='col-span-4'> {area_stats}</div>
-          <div className='col-span-4 md:col-span-3'>
-            {/* sales parallel routes */}
-            {sales}
-          </div>
-          <div className='col-span-4'>{bar_stats}</div>
-          <div className='col-span-4 min-h-0 md:col-span-3'>{pie_stats}</div>
+        <div className='grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-4'>
+          <div className='md:col-span-2 lg:row-span-2'>{area_stats}</div>
+          <KpiTile
+            label='资产总数'
+            value={formatNumber(assetStats.total)}
+            hint='文本 · 图片 · 视频 · 设计'
+            icon='galleryVerticalEnd'
+            spark={cumulativeTrend}
+          />
+          <KpiTile
+            label='近 30 天新增'
+            value={formatNumber(assetStats.last30dCount)}
+            hint={
+              deltaPercent === null
+                ? '上一个 30 天没有新增'
+                : `上一个 30 天新增 ${formatNumber(assetStats.prev30dCount)} 个`
+            }
+            icon='trendingUp'
+            // 无基期时：本期有新增 → 新开始；本期也为 0 → 不展示徽标
+            delta={deltaPercent ?? (assetStats.last30dCount > 0 ? null : undefined)}
+            spark={assetStats.dailyTrend.map((day) => day.count)}
+            sparkType='bar'
+          />
+          <KpiTile
+            label='图片资产'
+            value={formatNumber(assetStats.imageCount)}
+            hint={`占全部资产 ${imagePercent}%`}
+            icon='media'
+          />
+          <KpiTile
+            label='创作会话'
+            value={formatNumber(conversationStats.total)}
+            hint='与 Agent 的对话次数'
+            icon='chat'
+          />
+
+          <KindsTile className='md:col-span-2' kindCounts={assetStats.kindCounts} />
+          <div className='md:col-span-2'>{sales}</div>
+
+          <div className='md:col-span-2'>{bar_stats}</div>
+          <div className='md:col-span-2'>{pie_stats}</div>
         </div>
       </div>
     </PageContainer>
@@ -62,105 +98,4 @@ function getDeltaPercent(current: number, previous: number): number | null {
 
 function formatNumber(value: number): string {
   return value.toLocaleString('zh-CN');
-}
-
-/** 4 张创作统计卡：资产总数 / 近 30 天新增（环比） / 创作会话 / 图片资产 */
-function StatCards({
-  assetStats,
-  conversationTotal
-}: {
-  assetStats: AssetStats;
-  conversationTotal: number;
-}) {
-  const deltaPercent = getDeltaPercent(assetStats.last30dCount, assetStats.prev30dCount);
-  const trendingDown = deltaPercent !== null && deltaPercent < 0;
-
-  return (
-    <div className='*:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card dark:*:data-[slot=card]:bg-card grid grid-cols-1 gap-4 *:data-[slot=card]:bg-gradient-to-t *:data-[slot=card]:shadow-xs md:grid-cols-2 lg:grid-cols-4'>
-      <Card className='@container/card'>
-        <CardHeader>
-          <CardDescription>资产总数</CardDescription>
-          <CardTitle className='text-2xl font-semibold tabular-nums @[250px]/card:text-3xl'>
-            {formatNumber(assetStats.total)}
-          </CardTitle>
-          <CardAction>
-            <Badge variant='outline'>近 30 天 +{formatNumber(assetStats.last30dCount)}</Badge>
-          </CardAction>
-        </CardHeader>
-        <CardFooter className='flex-col items-start gap-1.5 text-sm'>
-          <div className='line-clamp-1 flex gap-2 font-medium'>
-            全部创作资产 <Icons.galleryVerticalEnd className='size-4' />
-          </div>
-          <div className='text-muted-foreground'>文本 · 图片 · 设计作品</div>
-        </CardFooter>
-      </Card>
-      <Card className='@container/card'>
-        <CardHeader>
-          <CardDescription>近 30 天新增</CardDescription>
-          <CardTitle className='text-2xl font-semibold tabular-nums @[250px]/card:text-3xl'>
-            {formatNumber(assetStats.last30dCount)}
-          </CardTitle>
-          <CardAction>
-            {deltaPercent === null ? (
-              <Badge variant='outline'>
-                <Icons.sparkles />
-                新开始
-              </Badge>
-            ) : (
-              <Badge variant='outline'>
-                {trendingDown ? <Icons.trendingDown /> : <Icons.trendingUp />}
-                {deltaPercent > 0 ? '+' : ''}
-                {deltaPercent}%
-              </Badge>
-            )}
-          </CardAction>
-        </CardHeader>
-        <CardFooter className='flex-col items-start gap-1.5 text-sm'>
-          <div className='line-clamp-1 flex gap-2 font-medium'>
-            {deltaPercent === null
-              ? '上一个 30 天没有新增'
-              : `环比上一个 30 天${trendingDown ? '下降' : '增长'} ${Math.abs(deltaPercent)}%`}
-            {deltaPercent === null ? (
-              <Icons.sparkles className='size-4' />
-            ) : trendingDown ? (
-              <Icons.trendingDown className='size-4' />
-            ) : (
-              <Icons.trendingUp className='size-4' />
-            )}
-          </div>
-          <div className='text-muted-foreground'>
-            上一个 30 天新增 {formatNumber(assetStats.prev30dCount)} 个
-          </div>
-        </CardFooter>
-      </Card>
-      <Card className='@container/card'>
-        <CardHeader>
-          <CardDescription>创作会话</CardDescription>
-          <CardTitle className='text-2xl font-semibold tabular-nums @[250px]/card:text-3xl'>
-            {formatNumber(conversationTotal)}
-          </CardTitle>
-        </CardHeader>
-        <CardFooter className='flex-col items-start gap-1.5 text-sm'>
-          <div className='line-clamp-1 flex gap-2 font-medium'>
-            与 Agent 的对话次数 <Icons.chat className='size-4' />
-          </div>
-          <div className='text-muted-foreground'>文本与图片创作都从会话开始</div>
-        </CardFooter>
-      </Card>
-      <Card className='@container/card'>
-        <CardHeader>
-          <CardDescription>图片资产</CardDescription>
-          <CardTitle className='text-2xl font-semibold tabular-nums @[250px]/card:text-3xl'>
-            {formatNumber(assetStats.imageCount)}
-          </CardTitle>
-        </CardHeader>
-        <CardFooter className='flex-col items-start gap-1.5 text-sm'>
-          <div className='line-clamp-1 flex gap-2 font-medium'>
-            文生图与图片编辑产物 <Icons.media className='size-4' />
-          </div>
-          <div className='text-muted-foreground'>可在「我的资产」继续修改或在画布使用</div>
-        </CardFooter>
-      </Card>
-    </div>
-  );
 }

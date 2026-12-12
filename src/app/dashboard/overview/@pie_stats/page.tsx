@@ -5,5 +5,5 @@ import { PieGraph } from '@/features/overview/components/pie-graph';
 export default async function Stats() {
   const userId = await getUserId();
   const stats = await getAssetStats(userId);
-  return <PieGraph kindCounts={stats.kindCounts} />;
+  return <PieGraph dailyTrend={stats.dailyTrend} />;
 }
