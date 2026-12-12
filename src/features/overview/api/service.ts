@@ -1,3 +1,4 @@
+import 'server-only';
 import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { getDb } from '@/lib/db';

@@ -1,3 +1,4 @@
+import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { assets, knowledgeChunks, knowledgeDocuments } from '@/lib/db/schema';

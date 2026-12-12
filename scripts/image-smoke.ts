@@ -3,7 +3,7 @@
  * 图片生成通道冒烟脚本：
  * 对注册表中的图片模型各生成一张测试图，并完成「调用百炼 → 下载临时图 → 转存 OSS → 签名回读」全链路验证。
  *
- * 运行：bun scripts/image-smoke.ts
+ * 运行：bun --conditions=react-server scripts/image-smoke.ts
  * 前置：.env.local 中配置 DASHSCOPE_API_KEY 与 OSS_*（Bun 自动加载 .env.local）
  *
  * 当前注册表（3.0 系列，同步协议；参数与生产一致，含 enable_thinking: false）：

@@ -36,12 +36,12 @@ Credits 是预付额度，不允许账户余额为负。新用户无额度；管
 正常失败会释放或结算预留。若进程崩溃、平台强制终止，或者结算写库失败，预留保持 `pending`，**不会自动超时退款**：上游任务可能仍在运行或已经计费。检查日志中的 reservation ID，核对生成结果和上游账单后，由管理员人工处理。
 
 ```bash
-bun scripts/credit-admin.ts balance <userId>
-bun scripts/credit-admin.ts pending <userId>
+bun --conditions=react-server scripts/credit-admin.ts balance <userId>
+bun --conditions=react-server scripts/credit-admin.ts pending <userId>
 # 必须确认相关工作进程已停止且该调用不会再结算；actualCost=0 表示释放
-bun scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped
+bun --conditions=react-server scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped
 # 已知上游费用，但按失败规则不应向用户收费
-bun scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped --waive
+bun --conditions=react-server scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped --waive
 ```
 
 不要对仍在运行的任务人工结算，否则可能提前释放额度，允许重复使用。失败后是否应收取费用由管理员结合任务结果和既有失败规则决定。结算会保留预留 ID、费用和人工处理标记；重复结算相同结果无副作用，不同结果会报错。
@@ -50,6 +50,6 @@ bun scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopp
 
 迁移流程与全局一致（见 [docs/agent.md](./agent.md) §12）。
 
-在**已迁移的隔离测试库**运行 `bun run scripts/credit-smoke.ts`，覆盖并发预留、父子预留、幂等结算、释放、超额承担、管理员调整及待对账预留。`scripts/knowledge-smoke.ts` 会调用真实 embedding API，需测试数据库及有效 API Key，会产生上游费用。
+在**已迁移的隔离测试库**运行 `bun --conditions=react-server scripts/credit-smoke.ts`，覆盖并发预留、父子预留、幂等结算、释放、超额承担、管理员调整及待对账预留。`scripts/knowledge-smoke.ts` 会调用真实 embedding API，需测试数据库及有效 API Key，会产生上游费用。
 
 手动验证：零额度返回 402；固定价并发请求只能使用可用额度；一次对话或摄取后冻结释放、流水总额与实际扣款一致；审核拒绝释放图片/视频预留；停止生成按已有 usage 结算；强杀工作进程后预留仍可由 `pending` 查询，核对后人工结算。

@@ -3,7 +3,7 @@
  * 图像编辑（I2I）通道冒烟脚本：
  * 验证「文生图 → OSS 签名 URL 作为源图 → 3.0 I2I 指令编辑 → 下载校验」全链路。
  *
- * 运行：bun scripts/edit-smoke.ts
+ * 运行：bun --conditions=react-server scripts/edit-smoke.ts
  * 前置：.env.local 中配置 DASHSCOPE_API_KEY 与 OSS_*（Bun 自动加载）
  *
  * 背景：

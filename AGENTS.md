@@ -185,6 +185,9 @@ bun run skills:check # Skill contract check (ref resolution / catalog cap / tool
 bun run format       # Format with Oxfmt
 bun run format:check # Check formatting
 
+# Local scripts that import server-only modules (scripts/*.ts) run with the React Server condition
+bun --conditions=react-server scripts/overview-smoke.ts
+
 # Git hooks
 bun run prepare      # Install Husky hooks
 ```
@@ -373,7 +376,7 @@ src/features/<name>/api/
   mutations.ts  ← mutationOptions (client: apiClient → Route Handler)
 ```
 
-**`service.ts` is the server-side data boundary.** Client code never imports it; client reads/writes go through `queries.ts` / `mutations.ts` via `apiClient`. Server Components prefetch with the same query key and call `service.ts` directly, so server and client share one cache entry. This is a project convention rather than a build-time guarantee — the service files do not currently `import 'server-only'`.
+**`service.ts` is the server-side data boundary.** Client code never imports it; client reads/writes go through `queries.ts` / `mutations.ts` via `apiClient`. Server Components prefetch with the same query key and call `service.ts` directly, so server and client share one cache entry. Every `service.ts` and every server-only infrastructure module in `src/lib/` (db / oss / redis / admin) starts with `import 'server-only'`, so a client import fails the build instead of shipping database or storage clients to the browser.
 
 #### Backend Patterns
 
@@ -704,7 +707,7 @@ See "Theming System" section above or `docs/themes.md`.
 9. **Page headers** - Always use `PageContainer` props (`pageTitle`, `pageDescription`, `pageHeaderAction`) for page headers. Never import `<Heading>` manually in pages — `PageContainer` handles that internally.
 10. **Forms** - Use `useAppForm` from `@/lib/form` with `form.AppField` rendering the shared field components (`field.TextField`, `field.SelectField`, …) from `@/components/forms/fields`. Each component follows the official shadcn TanStack Form anatomy; drop down to raw `form.Field` render props for one-off custom fields. Never use `useState` inside a render prop — extract stateful controls into components.
 11. **Button loading** - Use `<LoadingButton loading={isPending}>` from `@/components/ui/loading-button` for loading states (the base `Button` has no loading prop). It overlays a Spinner and keeps the label in layout (`opacity-0`), so toggling never shifts layout. When `loading` is not passed, it behaves like a normal `Button`. `SubmitButton` in forms wires this automatically via form `isSubmitting`.
-12. **Data layer** - `types.ts` → `service.ts` (server-side) → `queries.ts` / `mutations.ts` → Route Handler. Client components import only types and queries/mutations; `service.ts` is called by Route Handlers and Server Components (prefetch) — never from client code. Services hit real backends (Drizzle/PostgreSQL, OSS, Alibaba Cloud Model Studio, Redis).
+12. **Data layer** - `types.ts` → `service.ts` (server-side) → `queries.ts` / `mutations.ts` → Route Handler. Client components import only types and queries/mutations; `service.ts` is called by Route Handlers and Server Components (prefetch) — never from client code. Every `service.ts` and server-only lib module (db / oss / redis / admin) starts with `import 'server-only'`, so a client import fails the build. Services hit real backends (Drizzle/PostgreSQL, OSS, Alibaba Cloud Model Studio, Redis).
 13. **Model registries** - Keep the internal key stable (it is the persisted `conversations.model` value and the credits pricing key); only change `providerModelId`. Prefer **mainline model names over date-suffixed snapshots** — Alibaba retires snapshots with 30 days' notice vs 3 months for mainline models. Callers must route model errors through `detectModelUnavailable()` (`src/features/agent/api/model-availability.ts`) so retired/unpurchased models (`403 access_denied`) are not reported as auth failures. Run `bun run scripts/model-audit.ts` after any retirement notice (`--image` / `--video` / `--all` add the paid channels). See docs/agent.md §7.
 
 <!-- BEGIN:nextjs-agent-rules -->

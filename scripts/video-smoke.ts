@@ -4,7 +4,7 @@
  * 走「真实生产代码路径」验证——generateVideoAsset（AI SDK experimental_generateVideo + 国内 videoBaseURL）
  * → 下载视频字节 → 转存 OSS → 签名 URL 播放验证 → OSS 视频截帧封面验证。
  *
- * 运行：bun scripts/video-smoke.ts
+ * 运行：bun --conditions=react-server scripts/video-smoke.ts
  * 前置：.env.local 中配置 DASHSCOPE_API_KEY 与 OSS_*（Bun 自动加载 .env.local）
  *
  * 首要验证项：@ai-sdk/alibaba 的 videoBaseURL 默认为 dashscope-intl（新加坡），

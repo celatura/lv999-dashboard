@@ -1,3 +1,4 @@
+import 'server-only';
 import { count, eq, ilike, inArray, max, or, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { session, user } from '@/lib/db/auth-schema';

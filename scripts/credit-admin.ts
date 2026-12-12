@@ -3,9 +3,9 @@
  * Credits 管理员 CLI —— 能运行本脚本（持 DATABASE_URL）即视为管理员，无应用内角色判定。
  *
  * 用法：
- *   bun scripts/credit-admin.ts grant <userId> <amount> [--note "..."]   # 发放（upsert 账户 + balance+=amount + 流水）
- *   bun scripts/credit-admin.ts balance <userId>                          # 查询余额（无账户=0）
- *   bun scripts/credit-admin.ts set <userId> <amount> [--note "..."]      # 直接设定余额（写调整流水）
+ *   bun --conditions=react-server scripts/credit-admin.ts grant <userId> <amount> [--note "..."]   # 发放（upsert 账户 + balance+=amount + 流水）
+ *   bun --conditions=react-server scripts/credit-admin.ts balance <userId>                          # 查询余额（无账户=0）
+ *   bun --conditions=react-server scripts/credit-admin.ts set <userId> <amount> [--note "..."]      # 直接设定余额（写调整流水）
  *
  * 复用 features/credits/api/service（经 getDb()）；无参数/非法参数打印用法并 exit(1)。
  */
@@ -21,11 +21,11 @@ import {
 
 function usage(): never {
   console.error(`用法：
-  bun scripts/credit-admin.ts grant <userId> <amount> [--note "..."]
-  bun scripts/credit-admin.ts balance <userId>
-  bun scripts/credit-admin.ts set <userId> <amount> [--note "..."]
-  bun scripts/credit-admin.ts pending <userId>
-  bun scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped [--waive]`);
+  bun --conditions=react-server scripts/credit-admin.ts grant <userId> <amount> [--note "..."]
+  bun --conditions=react-server scripts/credit-admin.ts balance <userId>
+  bun --conditions=react-server scripts/credit-admin.ts set <userId> <amount> [--note "..."]
+  bun --conditions=react-server scripts/credit-admin.ts pending <userId>
+  bun --conditions=react-server scripts/credit-admin.ts resolve <reservationId> <actualCost> --confirm-stopped [--waive]`);
   process.exit(1);
 }
 

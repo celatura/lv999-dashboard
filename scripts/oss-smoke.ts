@@ -2,7 +2,7 @@
 /**
  * OSS 冒烟脚本：上传一个测试对象并生成签名 URL，验证 OSS 配置与网络连通。
  *
- * 运行：bun run scripts/oss-smoke.ts
+ * 运行：bun --conditions=react-server scripts/oss-smoke.ts
  * 前置：.env.local 中配置 OSS_REGION / OSS_BUCKET / OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET
  */
 import { assetObjectKey, getSignedUrl, putObject } from '../src/lib/oss';

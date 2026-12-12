@@ -2,7 +2,7 @@
 /**
  * RAG 知识库链路冒烟：切分 → embed → 存 pgvector → cosine 检索命中 → 删除级联。
  *
- * 运行：bun run scripts/knowledge-smoke.ts
+ * 运行：bun --conditions=react-server scripts/knowledge-smoke.ts
  * 前置：.env.local 中 DATABASE_URL 与 DASHSCOPE_API_KEY；目标库已启用 vector 扩展。
  *
  * 覆盖两条链路：

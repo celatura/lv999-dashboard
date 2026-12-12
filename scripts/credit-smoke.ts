@@ -1,7 +1,7 @@
 /* oxlint-disable no-console */
 /**
  * Credits transaction and concurrency smoke test. Requires a migrated test database.
- * Run: bun run scripts/credit-smoke.ts
+ * Run: bun --conditions=react-server scripts/credit-smoke.ts
  */
 import { desc, eq } from 'drizzle-orm';
 import { spawnSync } from 'node:child_process';

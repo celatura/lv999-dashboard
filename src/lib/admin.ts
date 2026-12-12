@@ -7,6 +7,8 @@
  * 服务端强制是唯一安全底线；客户端（侧边栏入口可见性）只做 UX，不作为权限依据。
  */
 
+import 'server-only';
+
 /** 解析白名单为去空、去重后的 userId 集合 */
 function getAdminUserIds(): string[] {
   const raw = process.env.ADMIN_USER_IDS ?? '';

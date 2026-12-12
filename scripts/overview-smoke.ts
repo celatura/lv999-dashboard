@@ -2,7 +2,7 @@
 /**
  * 创作数据看板冒烟脚本：对真实库调用 getAssetStats / getConversationStats，打印结构验证。
  *
- * 运行：bun run scripts/overview-smoke.ts
+ * 运行：bun --conditions=react-server scripts/overview-smoke.ts
  * 前置：.env.local 中配置 DATABASE_URL（脚本自行加载，不依赖 shell 环境）
  */
 import { readFileSync } from 'node:fs';

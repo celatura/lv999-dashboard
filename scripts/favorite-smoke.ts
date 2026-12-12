@@ -1,7 +1,7 @@
 /* oxlint-disable no-console */
 /**
  * 收藏链路冒烟：对真实资产 收藏 → 仅看收藏筛选 → 还原，验证 C1/C2 数据链路。
- * 运行：bun run scripts/favorite-smoke.ts
+ * 运行：bun --conditions=react-server scripts/favorite-smoke.ts
  */
 import { getDb } from '../src/lib/db';
 import { assets } from '../src/lib/db/schema';
