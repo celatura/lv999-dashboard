@@ -1,25 +1,28 @@
 'use client';
 
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
+import Link from 'next/link';
 import { DataTable } from '@/components/ui/table/data-table';
 import { DataTableToolbar } from '@/components/ui/table/data-table-toolbar';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@/components/ui/empty';
 import { AlertModal } from '@/components/modal/alert-modal';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Icons } from '@/components/icons';
 import { useDataTable } from '@/hooks/use-data-table';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import type { Table } from '@tanstack/react-table';
 import type { DataTableFeatures } from '@/lib/data-table';
-import {
-  parseAsArrayOf,
-  parseAsBoolean,
-  parseAsInteger,
-  parseAsString,
-  useQueryState,
-  useQueryStates
-} from 'nuqs';
+import { parseAsBoolean, parseAsInteger, useQueryState, useQueryStates } from 'nuqs';
 import { toast } from 'sonner';
-import { getSortingStateParser } from '@/lib/parsers';
+import { columnFilterParsers, getSortingStateParser } from '@/lib/parsers';
+import { cn } from '@/lib/utils';
 import { batchDeleteAssetsMutation } from '../../../api/mutations';
 import { assetsQueryOptions } from '../../../api/queries';
 import type { Asset, AssetFilters } from '../../../api/types';
@@ -31,8 +34,8 @@ export function AssetsTable() {
   const [params] = useQueryStates({
     page: parseAsInteger.withDefault(1),
     perPage: parseAsInteger.withDefault(10),
-    title: parseAsString,
-    kind: parseAsArrayOf(parseAsString).withDefault([]),
+    title: columnFilterParsers.text,
+    kind: columnFilterParsers.multiSelect,
     favorite: parseAsBoolean,
     sort: getSortingStateParser(columnIds).withDefault([])
   });
@@ -48,7 +51,12 @@ export function AssetsTable() {
     ...(params.sort.length > 0 && { sort: JSON.stringify(params.sort) })
   };
 
-  const { data } = useSuspenseQuery(assetsQueryOptions(filters));
+  // 筛选/排序/翻页时先保留当前行（变暗），等下一份数据就绪再切换，
+  // 避免表格连同打开的筛选弹层、输入焦点被骨架屏替换
+  const key = JSON.stringify(filters);
+  const shownKey = useDeferredValue(key);
+  const isStale = key !== shownKey;
+  const { data } = useSuspenseQuery(assetsQueryOptions(JSON.parse(shownKey) as AssetFilters));
   const pageCount = Math.ceil(data.total / params.perPage);
 
   const { table } = useDataTable({
@@ -64,8 +72,36 @@ export function AssetsTable() {
     }
   });
 
+  // 只有「什么都没筛」才引导创作；筛选无结果时保留默认的「暂无匹配数据」
+  const hasFilters = Boolean(params.title) || params.kind.length > 0 || params.favorite !== null;
+
   return (
-    <DataTable table={table} actionBar={<BatchActionBar table={table} />}>
+    <DataTable
+      table={table}
+      actionBar={<BatchActionBar table={table} />}
+      aria-busy={isStale}
+      className={cn('transition-opacity', isStale && 'opacity-60 delay-150')}
+      emptyState={
+        hasFilters ? undefined : (
+          <Empty className='py-10'>
+            <EmptyHeader>
+              <EmptyMedia variant='icon'>
+                <Icons.media />
+              </EmptyMedia>
+              <EmptyTitle>还没有资产</EmptyTitle>
+              <EmptyDescription>
+                在 Agent 中生成的文本、图片与设计作品会自动归档到这里。
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Link href='/dashboard/agent' className={cn(buttonVariants())}>
+                去 Agent 创作
+              </Link>
+            </EmptyContent>
+          </Empty>
+        )
+      }
+    >
       <DataTableToolbar table={table}>
         <Button
           variant={params.favorite ? 'default' : 'outline'}

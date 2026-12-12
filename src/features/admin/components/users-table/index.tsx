@@ -1,12 +1,22 @@
 'use client';
 
+import { useDeferredValue } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
+import { parseAsInteger, useQueryStates } from 'nuqs';
+import { Icons } from '@/components/icons';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@/components/ui/empty';
 import { DataTable } from '@/components/ui/table/data-table';
 import { DataTableToolbar } from '@/components/ui/table/data-table-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDataTable } from '@/hooks/use-data-table';
-import { getSortingStateParser } from '@/lib/parsers';
+import { columnFilterParsers, getSortingStateParser } from '@/lib/parsers';
+import { cn } from '@/lib/utils';
 import { adminUsersQueryOptions } from '../../api/queries';
 import type { AdminUserFilters } from '../../api/types';
 import { columns } from './columns';
@@ -17,7 +27,7 @@ export function UsersTable() {
   const [params] = useQueryStates({
     page: parseAsInteger.withDefault(1),
     perPage: parseAsInteger.withDefault(10),
-    query: parseAsString,
+    query: columnFilterParsers.text,
     sort: getSortingStateParser(columnIds).withDefault([])
   });
 
@@ -29,7 +39,14 @@ export function UsersTable() {
     ...(params.sort.length > 0 && { sort: JSON.stringify(params.sort) })
   };
 
-  const { data } = useSuspenseQuery(adminUsersQueryOptions(filters));
+  // 搜索/排序/翻页时先保留当前行（变暗），等下一份数据就绪再切换，
+  // 避免表格连同输入焦点被骨架屏替换
+  const key = JSON.stringify(filters);
+  const shownKey = useDeferredValue(key);
+  const isStale = key !== shownKey;
+  const { data } = useSuspenseQuery(
+    adminUsersQueryOptions(JSON.parse(shownKey) as AdminUserFilters)
+  );
   const pageCount = Math.ceil(data.total / params.perPage);
 
   const { table } = useDataTable({
@@ -45,8 +62,28 @@ export function UsersTable() {
     }
   });
 
+  // 只有「未搜索」才展示空状态说明；搜索无结果时保留默认的「暂无匹配数据」
+  const hasFilters = Boolean(params.query);
+
   return (
-    <DataTable table={table}>
+    <DataTable
+      table={table}
+      aria-busy={isStale}
+      className={cn('transition-opacity', isStale && 'opacity-60 delay-150')}
+      emptyState={
+        hasFilters ? undefined : (
+          <Empty className='py-10'>
+            <EmptyHeader>
+              <EmptyMedia variant='icon'>
+                <Icons.teams />
+              </EmptyMedia>
+              <EmptyTitle>还没有用户</EmptyTitle>
+              <EmptyDescription>用户注册后会出现在这里。</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )
+      }
+    >
       <DataTableToolbar table={table} />
     </DataTable>
   );

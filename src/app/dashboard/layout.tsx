@@ -55,7 +55,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <SidebarInset
           id='main-content'
           tabIndex={-1}
-          className='md:ring-foreground/10 min-h-0 min-w-0 overflow-hidden outline-none md:ring-1'
+          // 折叠成图标轨后，导轨盒比占位槽宽 2px：收起时用 2px 外边距，
+          // 让导轨左右两侧都保持 8px，而不是左 8px、右 14px
+          className='md:ring-foreground/10 min-h-0 min-w-0 overflow-hidden outline-none md:ring-1 md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-0.5'
         >
           <Header />
           <InfobarProvider defaultOpen={false} className='min-h-0'>

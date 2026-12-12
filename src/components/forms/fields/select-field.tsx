@@ -30,7 +30,9 @@ export function SelectField({
         {label}
         {required && ' *'}
       </FieldLabel>
+      {/* `items` 让触发器在弹层首次打开前就能显示预设值的 label（Base UI 否则只从已挂载选项学习） */}
       <Select
+        items={options}
         name={field.name}
         value={field.state.value}
         onValueChange={(value) => field.handleChange(value ?? '')}

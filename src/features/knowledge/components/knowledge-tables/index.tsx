@@ -1,12 +1,24 @@
 'use client';
 
+import { useDeferredValue } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { parseAsArrayOf, parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
+import { parseAsInteger, useQueryStates } from 'nuqs';
+import { Icons } from '@/components/icons';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@/components/ui/empty';
 import { DataTable } from '@/components/ui/table/data-table';
 import { DataTableToolbar } from '@/components/ui/table/data-table-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDataTable } from '@/hooks/use-data-table';
-import { getSortingStateParser } from '@/lib/parsers';
+import { columnFilterParsers, getSortingStateParser } from '@/lib/parsers';
+import { cn } from '@/lib/utils';
+import { AddDocumentButton } from '../add-document-button';
 import { knowledgeDocumentsQueryOptions } from '../../api/queries';
 import type { KnowledgeDocumentFilters } from '../../api/types';
 import { columns } from './columns';
@@ -17,9 +29,9 @@ export function KnowledgeTable() {
   const [params] = useQueryStates({
     page: parseAsInteger.withDefault(1),
     perPage: parseAsInteger.withDefault(10),
-    title: parseAsString,
-    status: parseAsArrayOf(parseAsString).withDefault([]),
-    source: parseAsArrayOf(parseAsString).withDefault([]),
+    title: columnFilterParsers.text,
+    status: columnFilterParsers.multiSelect,
+    source: columnFilterParsers.multiSelect,
     sort: getSortingStateParser(columnIds).withDefault([])
   });
 
@@ -33,7 +45,14 @@ export function KnowledgeTable() {
     ...(params.sort.length > 0 && { sort: JSON.stringify(params.sort) })
   };
 
-  const { data } = useSuspenseQuery(knowledgeDocumentsQueryOptions(filters));
+  // 筛选/排序/翻页时先保留当前行（变暗），等下一份数据就绪再切换，
+  // 避免表格连同打开的筛选弹层、输入焦点被骨架屏替换
+  const key = JSON.stringify(filters);
+  const shownKey = useDeferredValue(key);
+  const isStale = key !== shownKey;
+  const { data } = useSuspenseQuery(
+    knowledgeDocumentsQueryOptions(JSON.parse(shownKey) as KnowledgeDocumentFilters)
+  );
   const pageCount = Math.ceil(data.total / params.perPage);
 
   const { table } = useDataTable({
@@ -48,8 +67,33 @@ export function KnowledgeTable() {
     }
   });
 
+  // 只有「什么都没筛」才引导创建；筛选无结果时保留默认的「暂无匹配数据」
+  const hasFilters = Boolean(params.title) || params.status.length > 0 || params.source.length > 0;
+
   return (
-    <DataTable table={table}>
+    <DataTable
+      table={table}
+      aria-busy={isStale}
+      className={cn('transition-opacity', isStale && 'opacity-60 delay-150')}
+      emptyState={
+        hasFilters ? undefined : (
+          <Empty className='py-10'>
+            <EmptyHeader>
+              <EmptyMedia variant='icon'>
+                <Icons.book />
+              </EmptyMedia>
+              <EmptyTitle>知识库还是空的</EmptyTitle>
+              <EmptyDescription>
+                新增文档后，Agent 会按语义检索并在回答中标注来源。
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <AddDocumentButton />
+            </EmptyContent>
+          </Empty>
+        )
+      }
+    >
       <DataTableToolbar table={table} />
     </DataTable>
   );

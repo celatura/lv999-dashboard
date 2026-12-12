@@ -16,9 +16,7 @@ import {
 import {
   type Parser,
   type UseQueryStateOptions,
-  parseAsArrayOf,
   parseAsInteger,
-  parseAsString,
   useQueryState,
   useQueryStates
 } from 'nuqs';
@@ -26,26 +24,14 @@ import * as React from 'react';
 
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
 import { type DataTableFeatures, dataTableFeatures } from '@/lib/data-table';
-import { getSortingStateParser } from '@/lib/parsers';
-import type { DataTableColumnMeta, ExtendedColumnSort } from '@/types/data-table';
+import { getColumnFilterParser, getIsMultiValueFilter, getSortingStateParser } from '@/lib/parsers';
+import type { ExtendedColumnSort } from '@/types/data-table';
 
 const PAGE_KEY = 'page';
 const PER_PAGE_KEY = 'perPage';
 const SORT_KEY = 'sort';
-const ARRAY_SEPARATOR = ',';
 const DEBOUNCE_MS = 300;
 const THROTTLE_MS = 50;
-
-const MULTI_VALUE_FILTER_VARIANTS = new Set<string>([
-  'select',
-  'multiSelect',
-  'range',
-  'dateRange'
-]);
-
-function getIsMultiValueFilter(meta: DataTableColumnMeta | undefined) {
-  return meta?.options != null || MULTI_VALUE_FILTER_VARIANTS.has(meta?.variant ?? '');
-}
 
 function getColumnFiltersKey(filters: ColumnFiltersState) {
   // URL 往返后数字会变成字符串，key 需做同样的归一化才能对账
@@ -193,9 +179,7 @@ export function useDataTable<TData extends RowData>(props: UseDataTableProps<TDa
   const filterParsers = React.useMemo(() => {
     return filterableColumns.reduce<Record<string, Parser<string> | Parser<string[]>>>(
       (acc, column) => {
-        acc[column.id ?? ''] = getIsMultiValueFilter(column.meta)
-          ? parseAsArrayOf(parseAsString, ARRAY_SEPARATOR).withOptions(queryStateOptions)
-          : parseAsString.withOptions(queryStateOptions);
+        acc[column.id ?? ''] = getColumnFilterParser(column.meta).withOptions(queryStateOptions);
         return acc;
       },
       {}

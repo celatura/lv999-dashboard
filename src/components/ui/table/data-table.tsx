@@ -13,22 +13,28 @@ import {
   TableRow
 } from '@/components/ui/table';
 import { type DataTableFeatures, getCommonPinningStyles } from '@/lib/data-table';
+import { cn } from '@/lib/utils';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 
 interface DataTableProps<TData extends RowData> extends React.ComponentProps<'div'> {
   table: Table<DataTableFeatures, TData>;
   actionBar?: React.ReactNode;
+  /** 空数据时的自定义展示（如引导创建）；默认一行「暂无匹配数据」 */
+  emptyState?: React.ReactNode;
 }
 
 export function DataTable<TData extends RowData>({
   table,
   actionBar,
-  children
+  emptyState,
+  children,
+  className,
+  ...props
 }: DataTableProps<TData>) {
   const sorting = table.store.state.sorting;
 
   return (
-    <div className='flex flex-col space-y-4'>
+    <div className={cn('flex flex-col space-y-4', className)} {...props}>
       {children}
       {/* 框高贴合内容：留白留在框外（画布呼吸），而非框内空洞；横向溢出时内部滚动 */}
       <div className='overflow-hidden rounded-lg border'>
@@ -78,9 +84,9 @@ export function DataTable<TData extends RowData>({
                 <TableRow>
                   <TableCell
                     colSpan={table.getVisibleLeafColumns().length || 1}
-                    className='h-24 text-center'
+                    className={cn(emptyState ? 'p-0' : 'h-24 text-center')}
                   >
-                    暂无匹配数据
+                    {emptyState ?? '暂无匹配数据'}
                   </TableCell>
                 </TableRow>
               )}
