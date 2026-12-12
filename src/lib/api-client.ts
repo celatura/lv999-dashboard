@@ -45,3 +45,16 @@ export async function apiClient<T>(endpoint: string, options?: RequestInit): Pro
 
   return res.json() as Promise<T>;
 }
+
+/**
+ * 把筛选对象拼成查询串：跳过 undefined / null / 空串。
+ * false 与 0 照常传（如 assets 的 favorite=false 表示取消「仅看收藏」）。
+ */
+export function toSearchParams(filters: object): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters as Record<string, unknown>)) {
+    if (value === undefined || value === null || value === '') continue;
+    params.set(key, String(value));
+  }
+  return params.toString();
+}

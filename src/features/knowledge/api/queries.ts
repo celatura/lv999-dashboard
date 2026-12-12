@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, toSearchParams } from '@/lib/api-client';
 import type {
   KnowledgeDocumentDetailResponse,
   KnowledgeDocumentFilters,
@@ -20,24 +20,11 @@ export const knowledgeKeys = {
   detail: (id: string) => [...knowledgeKeys.documentsRoot(), 'detail', id] as const
 };
 
-export function buildKnowledgeQuery(filters: KnowledgeDocumentFilters): string {
-  const params = new URLSearchParams();
-  if (filters.page) params.set('page', String(filters.page));
-  if (filters.limit) params.set('limit', String(filters.limit));
-  if (filters.search) params.set('search', filters.search);
-  if (filters.status) params.set('status', filters.status);
-  if (filters.source) params.set('source', filters.source);
-  if (filters.sort) params.set('sort', filters.sort);
-  return params.toString();
-}
-
 export const knowledgeDocumentsQueryOptions = (filters: KnowledgeDocumentFilters) =>
   queryOptions({
     queryKey: knowledgeKeys.documents(filters),
     queryFn: () =>
-      apiClient<KnowledgeDocumentsResponse>(
-        `/agent/knowledge/documents?${buildKnowledgeQuery(filters)}`
-      )
+      apiClient<KnowledgeDocumentsResponse>(`/agent/knowledge/documents?${toSearchParams(filters)}`)
   });
 
 /**

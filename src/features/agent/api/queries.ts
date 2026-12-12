@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, toSearchParams } from '@/lib/api-client';
 import type {
   AssetDetail,
   AssetFilters,
@@ -23,21 +23,8 @@ export const agentKeys = {
   skillDetails: () => [...agentKeys.skillsRoot(), 'details'] as const
 };
 
-export function buildAssetQuery(filters: AssetFilters): string {
-  const params = new URLSearchParams();
-  if (filters.page) params.set('page', String(filters.page));
-  if (filters.limit) params.set('limit', String(filters.limit));
-  if (filters.search) params.set('search', filters.search);
-  if (filters.kind) params.set('kind', filters.kind);
-  if (filters.favorite !== undefined) params.set('favorite', String(filters.favorite));
-  if (filters.sort) params.set('sort', filters.sort);
-  return params.toString();
-}
-
 export function fetchConversationPage(cursor: string | null): Promise<ConversationsResponse> {
-  const params = new URLSearchParams();
-  if (cursor) params.set('cursor', cursor);
-  const query = params.toString();
+  const query = toSearchParams({ cursor });
   return apiClient<ConversationsResponse>(`/agent/conversations${query ? `?${query}` : ''}`);
 }
 
@@ -52,7 +39,7 @@ export const conversationsQueryOptions = () =>
 export const assetsQueryOptions = (filters: AssetFilters) =>
   queryOptions({
     queryKey: agentKeys.assets(filters),
-    queryFn: () => apiClient<AssetsResponse>(`/agent/assets?${buildAssetQuery(filters)}`)
+    queryFn: () => apiClient<AssetsResponse>(`/agent/assets?${toSearchParams(filters)}`)
   });
 
 export const assetQueryOptions = (id: string) =>

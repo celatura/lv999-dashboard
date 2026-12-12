@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, toSearchParams } from '@/lib/api-client';
 import type { BalanceResponse, LedgerFilters, LedgerResponse } from './types';
 
 /**
@@ -14,15 +14,6 @@ export const creditKeys = {
   ledger: (filters: LedgerFilters) => [...creditKeys.ledgerRoot(), filters] as const
 };
 
-export function buildLedgerQuery(filters: LedgerFilters): string {
-  const params = new URLSearchParams();
-  if (filters.page) params.set('page', String(filters.page));
-  if (filters.limit) params.set('limit', String(filters.limit));
-  if (filters.kind) params.set('kind', filters.kind);
-  if (filters.sort) params.set('sort', filters.sort);
-  return params.toString();
-}
-
 /** 当前用户余额（账号下拉 / 流水页头部）；下拉打开时查询即可，不常驻轮询 */
 export const balanceQueryOptions = () =>
   queryOptions({
@@ -35,5 +26,5 @@ export const balanceQueryOptions = () =>
 export const ledgerQueryOptions = (filters: LedgerFilters) =>
   queryOptions({
     queryKey: creditKeys.ledger(filters),
-    queryFn: () => apiClient<LedgerResponse>(`/agent/credits/ledger?${buildLedgerQuery(filters)}`)
+    queryFn: () => apiClient<LedgerResponse>(`/agent/credits/ledger?${toSearchParams(filters)}`)
   });
