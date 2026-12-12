@@ -80,8 +80,6 @@ export const designDocumentSchema = z.object({
   objects: z.array(designObjectSchema).max(MAX_DOCUMENT_OBJECTS)
 });
 
-export type RectObject = z.infer<typeof rectObjectSchema>;
-export type CircleObject = z.infer<typeof circleObjectSchema>;
 export type TextObject = z.infer<typeof textObjectSchema>;
 export type ImageObject = z.infer<typeof imageObjectSchema>;
 export type DesignObject = z.infer<typeof designObjectSchema>;

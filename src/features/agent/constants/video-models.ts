@@ -75,9 +75,6 @@ export const VIDEO_MODEL_KEYS = Object.keys(VIDEO_MODEL_REGISTRY) as VideoModelK
 /** 默认模型：wan3.0-video（官方推荐最新，统一 T2V + I2V） */
 export const DEFAULT_VIDEO_MODEL: VideoModelKey = 'wan3.0-video';
 
-/** 优速版（生成更快） */
-export const PRIME_VIDEO_MODEL: VideoModelKey = 'wan3.0-video-prime';
-
 /** I2V 默认模型：wan3.0-video 为统一模型，传入首帧即走图生视频 */
 export const DEFAULT_I2V_MODEL: VideoModelKey = 'wan3.0-video';
 

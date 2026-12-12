@@ -191,20 +191,14 @@ export const favoriteRequestSchema = z.object({
   favorite: z.boolean()
 });
 
-export type FavoriteRequest = z.infer<typeof favoriteRequestSchema>;
-
 /** 批量删除请求体（单次上限 100 个） */
 export const batchDeleteRequestSchema = z.object({
   ids: z.array(z.uuid()).min(1).max(100)
 });
 
-export type BatchDeleteRequest = z.infer<typeof batchDeleteRequestSchema>;
-
 // ---------------------------------------------------------------------------
 // 技能目录与自定义技能
 // ---------------------------------------------------------------------------
-
-export type { AgentToolName, SkillExample };
 
 /**
  * 技能基础字段：管理页列表 / 详情与技能 API 的公共部分。

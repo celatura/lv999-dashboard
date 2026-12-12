@@ -44,6 +44,3 @@ export const CREDIT_PRICING = {
   /** 知识库摄取：embedding 每 1K token 的 credits（text-embedding-v4≈¥0.5/百万，略保守） */
   embeddingPer1k: 0.1
 } as const;
-
-/** 体验号建议额度（≈¥5；够 1 条 720P 短视频 + 大量对话/图片） */
-export const DEFAULT_GRANT_TRIAL = 500;

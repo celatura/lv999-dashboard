@@ -9,7 +9,7 @@ import type { KnowledgeSource, KnowledgeStatus } from '../constants/knowledge';
  * `api/queries.ts` / `api/mutations.ts` 走 `/api/agent/knowledge/*` Route Handlers。
  */
 
-export type { KnowledgeSource, KnowledgeStatus };
+export type { KnowledgeSource };
 
 export interface KnowledgeDocument {
   id: string;
